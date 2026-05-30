@@ -8,7 +8,13 @@ export interface AuthUser {
   lastName: string;
   email: string;
   phone?: string | null;
+  avatarUrl?: string | null;
   role: UserRole;
+  locale?: string | null;
+  status?: string | null;
+  parentId?: string | null;
+  coachId?: string | null;
+  nationality?: string | null;
 }
 
 interface AuthState {
@@ -18,6 +24,8 @@ interface AuthState {
   loginMock: (role: Exclude<UserRole, 'guest' | 'accountant'>) => Promise<void>;
   loginWithCredentials: (email: string, password: string, mockRole?: Exclude<UserRole, 'guest' | 'accountant'>) => Promise<void>;
   hydrateMe: () => Promise<void>;
+  setCurrentUser: (user: AuthUser | null) => void;
+  refreshCurrentUser: () => Promise<void>;
   logout: () => void;
 }
 
@@ -47,6 +55,15 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   hydrateMe: async () => {
+    const user = await loadCurrentUser();
+    setAuthFromUser(set, user);
+  },
+
+  setCurrentUser: (user) => {
+    setAuthFromUser(set, user);
+  },
+
+  refreshCurrentUser: async () => {
     const user = await loadCurrentUser();
     setAuthFromUser(set, user);
   },

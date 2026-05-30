@@ -1,4 +1,4 @@
-/** REST API route map — Express backend at `server/` (base `/api`) */
+/** REST API route map — Nest.js backend at `server/` (base `/api`) */
 
 const API = '/api';
 
@@ -29,6 +29,12 @@ export const ENDPOINTS = {
     registerParent: `${API}/auth/register/parent`,
     registerCoachRequest: `${API}/auth/register/coach-request`,
     me: `${API}/auth/me`,
+  },
+  profile: {
+    detail: `${API}/profile`,
+    update: `${API}/profile`,
+    changePassword: `${API}/profile/change-password`,
+    avatar: `${API}/profile/avatar`,
   },
   admin: {
     dashboard: `${API}/admin/dashboard`,

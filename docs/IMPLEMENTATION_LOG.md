@@ -18,6 +18,7 @@ Connect profile settings to the real database, add avatar upload, add nationalit
 - Work file by file.
 
 ## Completed
+- Frontend profile page/service connected and build passed.
 - Phase 1 planning started.
 - Implementation log created.
 - Backend ProfileModule created.
@@ -51,6 +52,7 @@ Connect profile settings to the real database, add avatar upload, add nationalit
 
 ## Last Build Status
 - Backend build passed with `npm run build` inside `server`.
+- Frontend build passed with `npm run build` from project root.
 
 ## Notes
 - Any completed step must be added here before moving to the next step.

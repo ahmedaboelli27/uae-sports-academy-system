@@ -1,5 +1,6 @@
 import { USE_MOCK_API } from '@/config/api-mode';
 import type { UserRole } from '@/types/role.types';
+import { getProfile } from '@/features/profile/services/profile.service';
 import { getMe, login as apiLogin, register as apiRegister } from './auth-api.service';
 import type { LoginCredentialsDto, LoginResponseDto, RegisterPayloadDto } from '../types/auth.dto';
 
@@ -44,9 +45,14 @@ export async function register(payload: RegisterPayloadDto) {
 
 export async function loadCurrentUser() {
   if (USE_MOCK_API) return null;
+
   try {
-    return await getMe();
+    return await getProfile();
   } catch {
-    return null;
+    try {
+      return await getMe();
+    } catch {
+      return null;
+    }
   }
 }

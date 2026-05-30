@@ -91,7 +91,7 @@ import MessagesPage from '@/features/parent/pages/MessagesPage';
 import MyChildrenPage from '@/features/parent/pages/MyChildrenPage';
 import ParentDashboardPage from '@/features/parent/pages/ParentDashboardPage';
 import PaymentsPage from '@/features/parent/pages/PaymentsPage';
-import ProfileSettingsPage from '@/features/parent/pages/ProfileSettingsPage';
+import ProfileSettingsPage from '@/features/profile/pages/ProfileSettingsPage';
 import ProgressReportPage from '@/features/parent/pages/ProgressReportPage';
 import SubscriptionsPage from '@/features/parent/pages/SubscriptionsPage';
 

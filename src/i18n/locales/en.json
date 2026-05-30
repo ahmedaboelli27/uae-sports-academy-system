@@ -4071,5 +4071,56 @@
     "thursday": "Thursday",
     "friday": "Friday",
     "saturday": "Saturday"
+  },
+  "profileSettings": {
+    "loading": "Loading profile...",
+    "badge": "Profile Settings",
+    "personal": {
+      "title": "Personal information",
+      "description": "Update the data saved in the database."
+    },
+    "avatar": {
+      "upload": "Upload photo"
+    },
+    "password": {
+      "title": "Change password",
+      "description": "Your password will be updated in the database."
+    },
+    "children": {
+      "title": "Linked children",
+      "description": "Children will be connected to the database in Phase 2.",
+      "phaseTwoNote": "Child records remain in the parent portal and will be fully synchronized with admin students in Phase 2.",
+      "openChildren": "Open children page"
+    },
+    "access": {
+      "title": "Account access",
+      "description": "Your account permissions are based on your role.",
+      "adminDescription": "Admin profile is separated from parent children management.",
+      "separateLoginNote": "If an admin has a child in the academy, they must use a separate parent account to manage that child."
+    },
+    "fields": {
+      "firstName": "First name",
+      "lastName": "Last name",
+      "email": "Email",
+      "phone": "Phone",
+      "nationality": "Nationality",
+      "locale": "Language",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm new password"
+    },
+    "actions": {
+      "save": "Save changes",
+      "changePassword": "Change password"
+    },
+    "messages": {
+      "loadError": "Could not load profile data.",
+      "saved": "Profile updated successfully.",
+      "saveError": "Could not update profile.",
+      "avatarSaved": "Profile photo updated successfully.",
+      "avatarError": "Could not upload profile photo.",
+      "passwordSaved": "Password changed successfully.",
+      "passwordError": "Could not change password."
+    }
   }
 }
