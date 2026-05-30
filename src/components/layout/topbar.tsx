@@ -20,8 +20,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '@/app/router/route-paths';
 import { Button } from '@/components/ui/button';
-import { APP_NAME } from '@/config/app';
+import { API_BASE_URL, APP_NAME } from '@/config/app';
 import { getAdminUnreadNotificationCount } from '@/features/admin/notifications/services/admin-notifications.service';
+import { useSiteSettings } from '@/features/settings/hooks/use-site-settings';
 import {
   useAuthStore,
   type AuthUser,
@@ -49,6 +50,20 @@ function getDisplayName(firstName?: string, lastName?: string, email?: string) {
   const fullName = `${firstName ?? ''} ${lastName ?? ''}`.trim();
 
   return fullName || email || 'User';
+}
+
+function resolveAssetUrl(src?: string | null) {
+  if (!src) return null;
+
+  if (/^https?:\/\//i.test(src) || src.startsWith('data:')) {
+    return src;
+  }
+
+  if (src.startsWith('/')) {
+    return `${API_BASE_URL.replace(/\/$/, '')}${src}`;
+  }
+
+  return src;
 }
 
 function getProfileRoute(role?: string) {
@@ -179,6 +194,7 @@ function applyTheme(theme: ThemeMode) {
 export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
   const { t, i18n } = useTranslation();
   const { toggleLocale } = useLocale();
+  const { settings } = useSiteSettings();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -193,6 +209,12 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
 
   const isArabic = i18n.language?.startsWith('ar');
+  const academyName = settings.branding.academyName || APP_NAME;
+  const topbarLogoSrc = settings.branding.logoUrl || logoSrc;
+
+  useEffect(() => {
+    setShowLogoImage(true);
+  }, [topbarLogoSrc]);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem('academy-theme') as
@@ -293,6 +315,11 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
     [currentUser?.firstName, currentUser?.lastName],
   );
 
+  const userAvatarUrl = useMemo(
+    () => resolveAssetUrl(currentUser?.avatarUrl),
+    [currentUser?.avatarUrl],
+  );
+
   const displayName = useMemo(
     () =>
       getDisplayName(
@@ -341,8 +368,8 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
 
               {showLogoImage ? (
                 <img
-                  src={logoSrc}
-                  alt={APP_NAME}
+                  src={topbarLogoSrc}
+                  alt={academyName}
                   className="relative h-full w-full object-cover"
                   onError={() => setShowLogoImage(false)}
                 />
@@ -353,7 +380,7 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
 
             <div className="hidden min-w-0 sm:block">
               <p className="truncate text-base font-black tracking-tight text-brand-blue dark:text-white">
-                {APP_NAME}
+                {academyName}
               </p>
 
               <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-muted-foreground">
@@ -507,8 +534,16 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
                   defaultValue: 'Account menu',
                 })}
               >
-                <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-blue to-brand-blue-dark text-sm font-black uppercase text-white shadow-[0_12px_25px_rgba(0,18,155,0.24)] ring-2 ring-brand-yellow/35 transition group-hover:scale-105 dark:from-brand-yellow dark:to-yellow-300 dark:text-brand-blue">
-                  {userInitials}
+                <div className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-blue to-brand-blue-dark text-sm font-black uppercase text-white shadow-[0_12px_25px_rgba(0,18,155,0.24)] ring-2 ring-brand-yellow/35 transition group-hover:scale-105 dark:from-brand-yellow dark:to-yellow-300 dark:text-brand-blue">
+                  {userAvatarUrl ? (
+                    <img
+                      src={userAvatarUrl}
+                      alt={displayName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    userInitials
+                  )}
                   <span className="absolute -bottom-0.5 -end-0.5 h-3.5 w-3.5 rounded-full border-2 border-card bg-green-500" />
                 </div>
 
@@ -545,6 +580,7 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
                       displayName={displayName}
                       roleLabel={roleLabel}
                       initials={userInitials}
+                      avatarUrl={userAvatarUrl}
                       portalLabel={portalButtonLabel}
                       portalRoute={portalRoute}
                       profileRoute={profileRoute}
@@ -598,6 +634,7 @@ interface AccountMenuProps {
   displayName: string;
   roleLabel: string;
   initials: string;
+  avatarUrl?: string | null;
   portalLabel: string;
   portalRoute: string;
   profileRoute: string;
@@ -611,6 +648,7 @@ function AccountMenu({
   displayName,
   roleLabel,
   initials,
+  avatarUrl,
   portalLabel,
   portalRoute,
   profileRoute,
@@ -618,12 +656,18 @@ function AccountMenu({
   onClose,
   onLogout,
 }: AccountMenuProps) {
+  const { t } = useTranslation();
+
   return (
     <div className="w-[320px] overflow-hidden rounded-[1.7rem] border border-brand-blue/10 bg-white/95 p-2 shadow-[0_28px_80px_rgba(0,18,155,0.22)] ring-1 ring-brand-blue/10 backdrop-blur-2xl dark:border-white/10 dark:bg-[#070d1f]/95 dark:ring-white/10">
       <div className="rounded-[1.35rem] bg-gradient-to-br from-brand-blue/[0.08] via-white to-brand-yellow/[0.18] p-4 dark:from-white/[0.08] dark:via-white/[0.04] dark:to-brand-yellow/[0.10]">
         <div className="flex items-center gap-3">
-          <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-2xl bg-brand-yellow text-sm font-black uppercase text-brand-blue shadow-[0_14px_32px_rgba(255,212,0,0.28)] ring-2 ring-white/80 dark:ring-white/10">
-            {initials}
+          <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-sm font-black uppercase text-brand-blue shadow-[0_14px_32px_rgba(255,212,0,0.28)] ring-2 ring-white/80 dark:ring-white/10">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
+            ) : (
+              initials
+            )}
           </div>
 
           <div className="min-w-0">
@@ -651,7 +695,7 @@ function AccountMenu({
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
             <Home className="h-4 w-4" />
           </span>
-          <span>Public Home</span>
+          <span>{t('topbar.publicHome', { defaultValue: 'Public Home' })}</span>
         </Link>
 
         <Link
@@ -673,7 +717,7 @@ function AccountMenu({
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
             <Settings className="h-4 w-4" />
           </span>
-          <span>Profile settings</span>
+          <span>{t('topbar.profileSettings', { defaultValue: 'Profile settings' })}</span>
         </Link>
 
         <Link
@@ -686,7 +730,7 @@ function AccountMenu({
 
             {unreadCountForMenuPlaceholder > 0 ? null : null}
           </span>
-          <span>Notifications</span>
+          <span>{t('topbar.notifications', { defaultValue: 'Notifications' })}</span>
         </Link>
 
         <div className="my-2 h-px bg-border dark:bg-white/10" />
@@ -699,7 +743,7 @@ function AccountMenu({
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-100 text-red-600 transition group-hover:bg-red-600 group-hover:text-white dark:bg-red-500/10 dark:text-red-300">
             <LogOut className="h-4 w-4" />
           </span>
-          <span>Logout</span>
+          <span>{t('topbar.logout', { defaultValue: 'Logout' })}</span>
         </button>
       </div>
     </div>
