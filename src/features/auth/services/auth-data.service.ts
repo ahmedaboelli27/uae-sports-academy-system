@@ -1,8 +1,8 @@
 import { USE_MOCK_API } from '@/config/api-mode';
-import type { UserRole } from '@/types/role.types';
 import { getProfile } from '@/features/profile/services/profile.service';
-import { getMe, login as apiLogin, register as apiRegister } from './auth-api.service';
+import type { UserRole } from '@/types/role.types';
 import type { LoginCredentialsDto, LoginResponseDto, RegisterPayloadDto } from '../types/auth.dto';
+import { login as apiLogin, register as apiRegister, getMe } from './auth-api.service';
 
 const MOCK_USERS: Record<'admin' | 'coach' | 'parent', LoginResponseDto['user']> = {
   admin: {
@@ -38,8 +38,17 @@ export async function login(credentials: LoginCredentialsDto, mockRole?: UserRol
 
 export async function register(payload: RegisterPayloadDto) {
   if (USE_MOCK_API) {
-    return { success: true, user: { ...MOCK_USERS.parent, email: payload.email.toLowerCase() } };
+    const role = payload.role === 'coach' ? 'coach' : 'parent';
+
+    return {
+      success: true,
+      user: {
+        ...MOCK_USERS[role],
+        email: payload.email.toLowerCase(),
+      },
+    };
   }
+
   return apiRegister(payload);
 }
 

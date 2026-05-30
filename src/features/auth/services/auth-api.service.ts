@@ -30,15 +30,17 @@ export async function login(credentials: LoginCredentialsDto): Promise<LoginResp
 }
 
 export async function register(payload: RegisterPayloadDto) {
-  const backendPayload = {
-    firstName: payload.firstName,
-    lastName: payload.lastName,
-    email: payload.email.toLowerCase(),
-    phone: payload.phone,
-    password: payload.password,
-    role: payload.role?.toUpperCase() ?? 'PARENT',
+  const endpoint =
+    payload.role === 'coach'
+      ? ENDPOINTS.auth.registerCoachRequest
+      : ENDPOINTS.auth.registerParent;
+
+  const apiPayload = {
+    ...payload,
+    role: payload.role === 'coach' ? 'COACH' : 'PARENT',
   };
-  return postJson(ENDPOINTS.auth.register, backendPayload);
+
+  return postJson(endpoint, apiPayload);
 }
 
 export async function getMe() {
