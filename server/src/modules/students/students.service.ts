@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
 import { ApiError } from '../../utils/ApiError.js';
 import {
@@ -7,7 +8,6 @@ import {
   type ListQuery,
 } from '../../utils/pagination.js';
 import type { createStudentSchema, updateStudentSchema } from './students.validation.js';
-import type { z } from 'zod';
 
 type CreateInput = z.infer<typeof createStudentSchema>;
 type UpdateInput = z.infer<typeof updateStudentSchema>;
@@ -56,7 +56,6 @@ export async function createStudent(input: CreateInput) {
 
   return prisma.student.create({
     data: {
-      id: `s-${Date.now()}`,
       studentCode: code,
       parentId: input.parentId,
       branchId: input.branchId ?? null,
@@ -96,9 +95,14 @@ export async function updateStudent(id: string, input: UpdateInput) {
 
 export async function deleteStudent(id: string) {
   await getStudentById(id);
+
   await prisma.student.update({
     where: { id },
-    data: { deletedAt: new Date() },
+    data: {
+      status: 'INACTIVE',
+      deletedAt: null,
+    },
   });
-  return { id, deleted: true };
+
+  return { id, deleted: false, status: 'inactive' };
 }
