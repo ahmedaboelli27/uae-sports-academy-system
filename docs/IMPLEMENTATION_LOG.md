@@ -1,7 +1,7 @@
 # UAE Sports Academy - Implementation Log
 
 ## Current Phase
-Phase 1: Profile Settings + Topbar + Database
+Phase 2: Parents + Students Linkage
 
 ## Phase 1 Goal
 Connect profile settings to the real database, add avatar upload, add nationality field, implement real password change, update topbar avatar/name from DB, and separate admin profile from parent profile.
@@ -56,3 +56,7 @@ Connect profile settings to the real database, add avatar upload, add nationalit
 
 ## Notes
 - Any completed step must be added here before moving to the next step.
+
+
+## Phase 2 Goal
+Connect admin students and parent children to the real database, synchronize child edits between admin and parent portal, mark removed children as inactive instead of hard delete, and prepare parent notifications for child updates.

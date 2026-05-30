@@ -1,0 +1,168 @@
+import {
+    ForbiddenException,
+    Injectable,
+    NotFoundException,
+} from '@nestjs/common';
+
+import { PrismaService } from '../../prisma/prisma.service.js';
+
+interface AuthenticatedUser {
+    id?: string;
+    userId?: string;
+    sub?: string;
+}
+
+function getUserId(user: AuthenticatedUser) {
+    const userId = user.id ?? user.userId ?? user.sub;
+
+    if (!userId) {
+        throw new ForbiddenException('Authenticated user id was not found');
+    }
+
+    return userId;
+}
+
+@Injectable()
+export class ParentPortalService {
+    constructor(private readonly prisma: PrismaService) { }
+
+    private async getParentForUser(user: AuthenticatedUser) {
+        const userId = getUserId(user);
+
+        const parent = await this.prisma.parent.findFirst({
+            where: {
+                userId,
+                deletedAt: null,
+            },
+            include: {
+                user: true,
+            },
+        });
+
+        if (!parent) {
+            throw new ForbiddenException('Parent profile was not found for this user');
+        }
+
+        return parent;
+    }
+
+    async listChildren(user: AuthenticatedUser) {
+        const parent = await this.getParentForUser(user);
+
+        const students = await this.prisma.student.findMany({
+            where: {
+                parentId: parent.id,
+                deletedAt: null,
+                status: { not: 'INACTIVE' },
+            },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                parent: {
+                    include: { user: true },
+                },
+                program: true,
+                subscriptions: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
+                invoices: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 5,
+                },
+                payments: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 5,
+                },
+            },
+        });
+
+        return {
+            parent,
+            children: students,
+        };
+    }
+
+    async getChildById(user: AuthenticatedUser, childId: string) {
+        const parent = await this.getParentForUser(user);
+
+        const child = await this.prisma.student.findFirst({
+            where: {
+                id: childId,
+                parentId: parent.id,
+                deletedAt: null,
+            },
+            include: {
+                parent: {
+                    include: { user: true },
+                },
+                program: true,
+                subscriptions: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 5,
+                },
+                invoices: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 10,
+                    include: {
+                        payments: true,
+                    },
+                },
+                payments: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 10,
+                },
+                attendanceRecords: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 12,
+                    include: {
+                        session: {
+                            include: {
+                                coach: { include: { user: true } },
+                                program: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!child) {
+            throw new NotFoundException('Child not found');
+        }
+
+        return {
+            parent,
+            child,
+        };
+    }
+
+    async removeChild(user: AuthenticatedUser, childId: string) {
+        const parent = await this.getParentForUser(user);
+
+        const child = await this.prisma.student.findFirst({
+            where: {
+                id: childId,
+                parentId: parent.id,
+                deletedAt: null,
+            },
+        });
+
+        if (!child) {
+            throw new NotFoundException('Child not found');
+        }
+
+        const updated = await this.prisma.student.update({
+            where: { id: child.id },
+            data: {
+                status: 'INACTIVE',
+                deletedAt: null,
+            },
+        });
+
+        return {
+            id: updated.id,
+            removed: true,
+            status: 'inactive',
+        };
+    }
+}

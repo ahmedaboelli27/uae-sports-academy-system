@@ -5,6 +5,7 @@ import { HealthController } from './health.controller.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ContactModule } from './modules/contact/contact.module.js';
+import { ParentPortalModule } from './modules/parent-portal/parent-portal.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { PublicModule } from './modules/public/public.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
@@ -20,6 +21,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     PublicModule,
     ProfileModule,
+    ParentPortalModule,
     AdminModule,
     SettingsModule,
     ContactModule,
