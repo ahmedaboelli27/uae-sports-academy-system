@@ -1,6 +1,7 @@
 import {
     BadRequestException,
     ConflictException,
+    Inject,
     Injectable,
     NotFoundException,
     UnauthorizedException,
@@ -59,7 +60,10 @@ function serializeProfile(user: ProfileUser) {
 
 @Injectable()
 export class ProfileService {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        @Inject(PrismaService)
+        private readonly prisma: PrismaService,
+    ) { }
 
     async getProfile(userId: string) {
         const user = await this.prisma.user.findFirst({

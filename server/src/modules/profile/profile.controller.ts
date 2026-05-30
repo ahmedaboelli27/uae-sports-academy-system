@@ -2,6 +2,7 @@ import {
     Body,
     Controller,
     Get,
+    Inject,
     Patch,
     Post,
     UploadedFile,
@@ -20,7 +21,9 @@ import {
 } from './profile.service.js';
 
 interface AuthenticatedUser {
-    id: string;
+    id?: string;
+    userId?: string;
+    sub?: string;
 }
 
 function success<T>(data: T, message = 'Success') {
@@ -31,14 +34,27 @@ function success<T>(data: T, message = 'Success') {
     };
 }
 
+function getUserId(user: AuthenticatedUser) {
+    const userId = user.id ?? user.userId ?? user.sub;
+
+    if (!userId) {
+        throw new Error('Authenticated user id was not found');
+    }
+
+    return userId;
+}
+
 @UseGuards(JwtAuthGuard)
 @Controller('profile')
 export class ProfileController {
-    constructor(private readonly profileService: ProfileService) { }
+    constructor(
+        @Inject(ProfileService)
+        private readonly profileService: ProfileService,
+    ) { }
 
     @Get()
     async getProfile(@CurrentUser() user: AuthenticatedUser) {
-        const profile = await this.profileService.getProfile(user.id);
+        const profile = await this.profileService.getProfile(getUserId(user));
         return success(profile, 'Profile loaded');
     }
 
@@ -47,7 +63,7 @@ export class ProfileController {
         @CurrentUser() user: AuthenticatedUser,
         @Body() dto: UpdateProfileDto,
     ) {
-        const profile = await this.profileService.updateProfile(user.id, dto);
+        const profile = await this.profileService.updateProfile(getUserId(user), dto);
         return success(profile, 'Profile updated');
     }
 
@@ -56,7 +72,7 @@ export class ProfileController {
         @CurrentUser() user: AuthenticatedUser,
         @Body() dto: ChangePasswordDto,
     ) {
-        const result = await this.profileService.changePassword(user.id, dto);
+        const result = await this.profileService.changePassword(getUserId(user), dto);
         return success(result, 'Password changed');
     }
 
@@ -66,7 +82,7 @@ export class ProfileController {
         @CurrentUser() user: AuthenticatedUser,
         @UploadedFile() file?: UploadedAvatarFile,
     ) {
-        const profile = await this.profileService.uploadAvatar(user.id, file);
+        const profile = await this.profileService.uploadAvatar(getUserId(user), file);
         return success(profile, 'Avatar updated');
     }
 }
