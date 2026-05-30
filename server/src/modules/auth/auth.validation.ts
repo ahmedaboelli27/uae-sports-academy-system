@@ -10,6 +10,7 @@ const registerBaseSchema = z.object({
   lastName: z.string().min(2).max(50),
   email: z.string().email(),
   phone: z.string().min(6).max(24).optional(),
+  nationality: z.string().min(2).max(80).optional(),
   password: z
     .string()
     .min(8)

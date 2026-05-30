@@ -114,15 +114,15 @@ enum ContactMessagePriority {
 }
 
 model Role {
-  id           String   @id
-  code         UserRole @unique
+  id           String    @id @default(uuid())
+  code         UserRole  @unique
   name         String
   label        String
   description  String
   permissions  Json
   redirectPath String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   deletedAt    DateTime?
 
   users User[]
@@ -131,20 +131,23 @@ model Role {
 }
 
 model User {
-  id           String       @id
-  email        String       @unique
-  passwordHash String
-  firstName    String
-  lastName     String
-  phone        String?
-  roleId       String
-  role         Role         @relation(fields: [roleId], references: [id])
-  roleCode     UserRole
-  locale       String       @default("en")
-  status       RecordStatus @default(ACTIVE)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  deletedAt    DateTime?
+  id                     String       @id @default(uuid())
+  email                  String       @unique
+  passwordHash           String
+  firstName              String
+  lastName               String
+  phone                  String?
+  avatarUrl              String?
+  roleId                 String
+  role                   Role         @relation(fields: [roleId], references: [id])
+  roleCode               UserRole
+  locale                 String       @default("en")
+  preferredTheme         String?
+  preferredContactMethod String?
+  status                 RecordStatus @default(ACTIVE)
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+  deletedAt              DateTime?
 
   parent          Parent?
   coach           Coach?
@@ -159,7 +162,7 @@ model User {
 }
 
 model Parent {
-  id               String       @id
+  id               String       @id @default(uuid())
   parentCode       String       @unique
   userId           String       @unique
   user             User         @relation(fields: [userId], references: [id])
@@ -168,6 +171,7 @@ model Parent {
   address          String?
   city             String?
   emirate          String?
+  nationality      String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
   deletedAt        DateTime?
@@ -182,7 +186,7 @@ model Parent {
 }
 
 model Student {
-  id           String       @id
+  id           String       @id @default(uuid())
   studentCode  String       @unique
   parentId     String
   parent       Parent       @relation(fields: [parentId], references: [id])
@@ -214,7 +218,7 @@ model Student {
 }
 
 model Coach {
-  id            String       @id
+  id            String       @id @default(uuid())
   coachCode     String       @unique
   userId        String       @unique
   user          User         @relation(fields: [userId], references: [id])
@@ -222,6 +226,7 @@ model Coach {
   bio           String?
   specialties   String[]
   licenseNumber String?
+  nationality   String?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   deletedAt     DateTime?
@@ -235,8 +240,8 @@ model Coach {
 }
 
 model Branch {
-  id         String       @id
-  branchCode String      @unique
+  id         String       @id @default(uuid())
+  branchCode String       @unique
   name       String
   nameAr     String?
   city       String
@@ -260,7 +265,7 @@ model Branch {
 }
 
 model Sport {
-  id        String       @id
+  id        String       @id @default(uuid())
   name      String
   nameAr    String?
   slug      String       @unique
@@ -276,7 +281,7 @@ model Sport {
 }
 
 model Program {
-  id           String       @id
+  id           String       @id @default(uuid())
   programCode  String       @unique
   sportId      String
   sport        Sport        @relation(fields: [sportId], references: [id])
@@ -342,7 +347,7 @@ model CoachProgram {
 }
 
 model Enrollment {
-  id         String       @id
+  id         String       @id @default(uuid())
   studentId  String
   student    Student      @relation(fields: [studentId], references: [id])
   programId  String
@@ -360,7 +365,7 @@ model Enrollment {
 }
 
 model ScheduleSession {
-  id        String        @id
+  id        String        @id @default(uuid())
   branchId  String
   branch    Branch        @relation(fields: [branchId], references: [id])
   programId String
@@ -386,7 +391,7 @@ model ScheduleSession {
 }
 
 model AttendanceRecord {
-  id               String           @id
+  id               String           @id @default(uuid())
   sessionId        String
   session          ScheduleSession  @relation(fields: [sessionId], references: [id])
   studentId        String
@@ -405,7 +410,7 @@ model AttendanceRecord {
 }
 
 model Subscription {
-  id               String             @id
+  id               String             @id @default(uuid())
   subscriptionCode String             @unique
   studentId        String
   student          Student            @relation(fields: [studentId], references: [id])
@@ -437,7 +442,7 @@ model Subscription {
 }
 
 model Invoice {
-  id             String        @id
+  id             String        @id @default(uuid())
   invoiceNumber  String        @unique
   parentId       String
   parent         Parent        @relation(fields: [parentId], references: [id])
@@ -483,7 +488,7 @@ model InvoiceLineItem {
 }
 
 model Payment {
-  id              String          @id
+  id              String          @id @default(uuid())
   paymentCode     String          @unique
   parentId        String
   parent          Parent          @relation(fields: [parentId], references: [id])
@@ -513,29 +518,29 @@ model Payment {
 }
 
 model ContactMessage {
-  id                     String                 @id @default(cuid())
-  messageCode            String                 @unique
-  userId                 String
-  user                   User                   @relation(fields: [userId], references: [id])
+  id          String @id @default(cuid())
+  messageCode String @unique
+  userId      String
+  user        User   @relation(fields: [userId], references: [id])
 
   subject                String
-  category               String                 @default("General")
+  category               String @default("General")
   message                String
-  preferredContactMethod String                 @default("Email")
+  preferredContactMethod String @default("Email")
 
-  status                 ContactMessageStatus   @default(NEW)
-  priority               ContactMessagePriority @default(NORMAL)
+  status   ContactMessageStatus   @default(NEW)
+  priority ContactMessagePriority @default(NORMAL)
 
-  adminReply             String?
-  internalNote           String?
+  adminReply   String?
+  internalNote String?
 
-  readAt                 DateTime?
-  repliedAt              DateTime?
-  closedAt               DateTime?
+  readAt    DateTime?
+  repliedAt DateTime?
+  closedAt  DateTime?
 
-  createdAt              DateTime               @default(now())
-  updatedAt              DateTime               @updatedAt
-  deletedAt              DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   @@index([userId])
   @@index([status])
