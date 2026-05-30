@@ -108,3 +108,6 @@ server/.env.production
 *.zip
 *.rar
 *.7z
+
+# Runtime uploaded files
+server/public/uploads/
