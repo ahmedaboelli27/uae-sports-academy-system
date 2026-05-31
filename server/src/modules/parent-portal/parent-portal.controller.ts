@@ -2,6 +2,7 @@ import {
     Controller,
     Delete,
     Get,
+    Inject,
     Param,
     UseGuards,
 } from '@nestjs/common';
@@ -27,7 +28,10 @@ function success<T>(data: T, message = 'Success') {
 @UseGuards(JwtAuthGuard)
 @Controller('parent')
 export class ParentPortalController {
-    constructor(private readonly parentPortalService: ParentPortalService) { }
+    constructor(
+        @Inject(ParentPortalService)
+        private readonly parentPortalService: ParentPortalService,
+    ) { }
 
     @Get('children')
     async listChildren(@CurrentUser() user: AuthenticatedUser) {

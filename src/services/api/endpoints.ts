@@ -36,6 +36,13 @@ export const ENDPOINTS = {
     changePassword: `${API}/profile/change-password`,
     avatar: `${API}/profile/avatar`,
   },
+  parent: {
+    children: {
+      list: `${API}/parent/children`,
+      detail: (id: string) => `${API}/parent/children/${id}`,
+    },
+  },
+
   admin: {
     dashboard: `${API}/admin/dashboard`,
     users: {
@@ -46,9 +53,16 @@ export const ENDPOINTS = {
       list: `${API}/admin/students`,
       detail: (id: string) => `${API}/admin/students/${id}`,
     },
+
     parents: {
       list: `${API}/admin/parents`,
       detail: (id: string) => `${API}/admin/parents/${id}`,
+    },
+    parent: {
+      children: {
+        list: `${API}/parent/children`,
+        detail: (id: string) => `${API}/parent/children/${id}`,
+      },
     },
     coaches: {
       list: `${API}/admin/coaches`,

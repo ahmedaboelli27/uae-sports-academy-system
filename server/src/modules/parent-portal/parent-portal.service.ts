@@ -1,8 +1,11 @@
 import {
     ForbiddenException,
+    Inject,
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
+
+
 
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -24,10 +27,28 @@ function getUserId(user: AuthenticatedUser) {
 
 @Injectable()
 export class ParentPortalService {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        @Inject(PrismaService)
+        private readonly prisma: PrismaService,
+    ) { }
 
     private async getParentForUser(user: AuthenticatedUser) {
         const userId = getUserId(user);
+
+        const dbUser = await this.prisma.user.findFirst({
+            where: {
+                id: userId,
+                deletedAt: null,
+            },
+            select: {
+                id: true,
+                roleCode: true,
+            },
+        });
+
+        if (!dbUser || dbUser.roleCode !== 'PARENT') {
+            throw new ForbiddenException('Only parent accounts can access parent portal');
+        }
 
         const parent = await this.prisma.parent.findFirst({
             where: {
