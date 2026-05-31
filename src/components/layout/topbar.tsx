@@ -22,11 +22,8 @@ import { ROUTE_PATHS } from '@/app/router/route-paths';
 import { Button } from '@/components/ui/button';
 import { API_BASE_URL, APP_NAME } from '@/config/app';
 import { getAdminUnreadNotificationCount } from '@/features/admin/notifications/services/admin-notifications.service';
+import { useAuthStore, type AuthUser } from '@/features/auth/pages/auth.store';
 import { useSiteSettings } from '@/features/settings/hooks/use-site-settings';
-import {
-  useAuthStore,
-  type AuthUser,
-} from '@/features/auth/pages/auth.store';
 import { useLocale } from '@/hooks/use-locale';
 import { cn } from '@/lib/utils';
 
@@ -37,18 +34,18 @@ interface TopbarProps {
   logoSrc?: string;
 }
 
+type AuthUserWithStatus = AuthUser & {
+  status?: string;
+};
+
 function getUserInitials(firstName?: string, lastName?: string) {
   const firstInitial = firstName?.trim()?.[0] ?? '';
   const lastInitial = lastName?.trim()?.[0] ?? '';
-
-  const initials = `${firstInitial}${lastInitial}`.trim();
-
-  return initials || 'U';
+  return `${firstInitial}${lastInitial}`.trim() || 'U';
 }
 
 function getDisplayName(firstName?: string, lastName?: string, email?: string) {
   const fullName = `${firstName ?? ''} ${lastName ?? ''}`.trim();
-
   return fullName || email || 'User';
 }
 
@@ -67,63 +64,30 @@ function resolveAssetUrl(src?: string | null) {
 }
 
 function getProfileRoute(role?: string) {
-  if (role === 'parent') {
-    return '/parent/profile';
-  }
+  if (role === 'parent') return '/parent/profile';
+  if (role === 'coach') return ROUTE_PATHS.coach.profile;
+  if (role === 'accountant') return ROUTE_PATHS.admin.finance;
+  if (role === 'admin') return '/admin/profile';
 
-  if (role === 'coach') {
-    return ROUTE_PATHS.coach.profile;
-  }
-
-  if (role === 'accountant') {
-    return ROUTE_PATHS.admin.finance;
-  }
-
-  if (role === 'admin') {
-    return '/admin/profile';
-  }
-
-  return ROUTE_PATHS.auth.login;
+  return '/profile';
 }
 
 function getPortalRoute(role?: string) {
-  if (role === 'parent') {
-    return ROUTE_PATHS.parent.dashboard;
-  }
+  if (role === 'parent') return ROUTE_PATHS.parent.dashboard;
+  if (role === 'coach') return ROUTE_PATHS.coach.dashboard;
+  if (role === 'admin') return ROUTE_PATHS.admin.dashboard;
+  if (role === 'accountant') return ROUTE_PATHS.admin.finance;
 
-  if (role === 'coach') {
-    return ROUTE_PATHS.coach.dashboard;
-  }
-
-  if (role === 'admin') {
-    return ROUTE_PATHS.admin.dashboard;
-  }
-
-  if (role === 'accountant') {
-    return ROUTE_PATHS.admin.finance;
-  }
-
-  return ROUTE_PATHS.auth.login;
+  return ROUTE_PATHS.public.home;
 }
 
 function getNotificationRoute(role?: string) {
-  if (role === 'parent') {
-    return ROUTE_PATHS.parent.messages;
-  }
+  if (role === 'parent') return ROUTE_PATHS.parent.messages;
+  if (role === 'coach') return ROUTE_PATHS.coach.messages;
+  if (role === 'admin') return ROUTE_PATHS.admin.notifications;
+  if (role === 'accountant') return ROUTE_PATHS.admin.finance;
 
-  if (role === 'coach') {
-    return ROUTE_PATHS.coach.messages;
-  }
-
-  if (role === 'admin') {
-    return ROUTE_PATHS.admin.notifications;
-  }
-
-  if (role === 'accountant') {
-    return ROUTE_PATHS.admin.finance;
-  }
-
-  return ROUTE_PATHS.auth.login;
+  return ROUTE_PATHS.public.contact;
 }
 
 function getPortalLabel(role?: string) {
@@ -135,7 +99,16 @@ function getPortalLabel(role?: string) {
   return 'My Portal';
 }
 
-function getRoleTone(role?: string) {
+function getRoleTone(role?: string, isPendingCoach = false) {
+  if (isPendingCoach) {
+    return {
+      badge:
+        'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+      dot: 'bg-amber-500',
+      label: 'User',
+    };
+  }
+
   if (role === 'admin') {
     return {
       badge:
@@ -199,7 +172,9 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
   const location = useLocation();
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const currentUser = useAuthStore((state) => state.currentUser);
+  const currentUser = useAuthStore((state) => state.currentUser) as
+    | AuthUserWithStatus
+    | null;
   const hydrateMe = useAuthStore((state) => state.hydrateMe);
   const logout = useAuthStore((state) => state.logout);
 
@@ -212,6 +187,9 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
   const academyName = settings.branding.academyName || APP_NAME;
   const topbarLogoSrc = settings.branding.logoUrl || logoSrc;
 
+  const isPendingCoach =
+    (currentUser?.role === 'guest' || currentUser?.role === 'coach') && currentUser?.status === 'TRIAL';
+
   useEffect(() => {
     setShowLogoImage(true);
   }, [topbarLogoSrc]);
@@ -222,7 +200,6 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
       | null;
 
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
     const initialTheme: ThemeMode =
       savedTheme ?? (prefersDark ? 'dark' : 'light');
 
@@ -280,14 +257,16 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
 
   const toggleTheme = () => {
     const nextTheme: ThemeMode = theme === 'dark' ? 'light' : 'dark';
-
     setTheme(nextTheme);
     applyTheme(nextTheme);
   };
 
   const profileRoute = useMemo(
-    () => getProfileRoute(currentUser?.role),
-    [currentUser?.role],
+    () =>
+      isPendingCoach
+        ? '/profile'
+        : getProfileRoute(currentUser?.role),
+    [currentUser?.role, isPendingCoach],
   );
 
   const portalRoute = useMemo(
@@ -301,8 +280,8 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
   );
 
   const roleTone = useMemo(
-    () => getRoleTone(currentUser?.role),
-    [currentUser?.role],
+    () => getRoleTone(currentUser?.role, isPendingCoach),
+    [currentUser?.role, isPendingCoach],
   );
 
   const notificationRoute = useMemo(
@@ -337,6 +316,12 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
     : t('topbar.roles.guest', {
       defaultValue: 'Guest',
     });
+
+  const effectiveRoleLabel = isPendingCoach
+    ? t('topbar.roles.pendingCoach', {
+      defaultValue: 'User',
+    })
+    : roleLabel;
 
   const languageButtonLabel = isArabic
     ? t('topbar.languageSwitch.english', {
@@ -414,9 +399,11 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
               />
 
               <span className="text-xs font-black uppercase tracking-[0.14em]">
-                {t(`topbar.access.${currentUser.role}`, {
-                  defaultValue: roleTone.label,
-                })}
+                {isPendingCoach
+                  ? effectiveRoleLabel
+                  : t(`topbar.access.${currentUser.role}`, {
+                    defaultValue: roleTone.label,
+                  })}
               </span>
             </div>
           ) : null}
@@ -491,35 +478,37 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
 
           {isAuthenticated && currentUser ? (
             <div className="relative flex items-center gap-2">
-              <Link
-                to={notificationRoute}
-                aria-label={t('topbar.notifications', {
-                  defaultValue: 'Notifications',
-                })}
-                title={
-                  unreadNotificationsCount > 0
-                    ? `${unreadNotificationsCount} new notifications`
-                    : t('topbar.notifications', {
-                      defaultValue: 'Notifications',
-                    })
-                }
-                className={cn(
-                  'group relative hidden h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-brand-blue shadow-sm outline-none transition sm:inline-flex',
-                  'hover:-translate-y-0.5 hover:border-red-300 hover:bg-red-50 hover:text-red-600 hover:shadow-[0_14px_28px_rgba(220,38,38,0.12)]',
-                  'focus-visible:ring-4 focus-visible:ring-red-200',
-                  'dark:text-brand-yellow dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-300',
-                )}
-              >
-                <Bell className="h-5 w-5 transition group-hover:rotate-12 group-hover:scale-110" />
+              {!isPendingCoach ? (
+                <Link
+                  to={notificationRoute}
+                  aria-label={t('topbar.notifications', {
+                    defaultValue: 'Notifications',
+                  })}
+                  title={
+                    unreadNotificationsCount > 0
+                      ? `${unreadNotificationsCount} new notifications`
+                      : t('topbar.notifications', {
+                        defaultValue: 'Notifications',
+                      })
+                  }
+                  className={cn(
+                    'group relative hidden h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-brand-blue shadow-sm outline-none transition sm:inline-flex',
+                    'hover:-translate-y-0.5 hover:border-red-300 hover:bg-red-50 hover:text-red-600 hover:shadow-[0_14px_28px_rgba(220,38,38,0.12)]',
+                    'focus-visible:ring-4 focus-visible:ring-red-200',
+                    'dark:text-brand-yellow dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-300',
+                  )}
+                >
+                  <Bell className="h-5 w-5 transition group-hover:rotate-12 group-hover:scale-110" />
 
-                {unreadNotificationsCount > 0 ? (
-                  <span className="absolute -end-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-card bg-red-600 px-1 text-[10px] font-black leading-none text-white shadow-[0_8px_18px_rgba(220,38,38,0.35)]">
-                    {unreadNotificationsCount > 99
-                      ? '99+'
-                      : unreadNotificationsCount}
-                  </span>
-                ) : null}
-              </Link>
+                  {unreadNotificationsCount > 0 ? (
+                    <span className="absolute -end-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-card bg-red-600 px-1 text-[10px] font-black leading-none text-white shadow-[0_8px_18px_rgba(220,38,38,0.35)]">
+                      {unreadNotificationsCount > 99
+                        ? '99+'
+                        : unreadNotificationsCount}
+                    </span>
+                  ) : null}
+                </Link>
+              ) : null}
 
               <button
                 type="button"
@@ -544,7 +533,13 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
                   ) : (
                     userInitials
                   )}
-                  <span className="absolute -bottom-0.5 -end-0.5 h-3.5 w-3.5 rounded-full border-2 border-card bg-green-500" />
+
+                  <span
+                    className={cn(
+                      'absolute -bottom-0.5 -end-0.5 h-3.5 w-3.5 rounded-full border-2 border-card',
+                      isPendingCoach ? 'bg-amber-500' : 'bg-green-500',
+                    )}
+                  />
                 </div>
 
                 <div className="hidden min-w-0 text-start md:block">
@@ -553,7 +548,7 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
                   </p>
 
                   <p className="truncate text-xs font-bold text-muted-foreground">
-                    {roleLabel}
+                    {effectiveRoleLabel}
                   </p>
                 </div>
 
@@ -578,13 +573,14 @@ export function Topbar({ portalLabel, logoSrc = '/logo.png' }: TopbarProps) {
                     <AccountMenu
                       user={currentUser}
                       displayName={displayName}
-                      roleLabel={roleLabel}
+                      roleLabel={effectiveRoleLabel}
                       initials={userInitials}
                       avatarUrl={userAvatarUrl}
                       portalLabel={portalButtonLabel}
                       portalRoute={portalRoute}
                       profileRoute={profileRoute}
                       notificationRoute={notificationRoute}
+                      isPendingCoach={isPendingCoach}
                       onClose={() => setIsAccountOpen(false)}
                       onLogout={handleLogout}
                     />
@@ -639,6 +635,7 @@ interface AccountMenuProps {
   portalRoute: string;
   profileRoute: string;
   notificationRoute: string;
+  isPendingCoach?: boolean;
   onClose: () => void;
   onLogout: () => void;
 }
@@ -653,6 +650,7 @@ function AccountMenu({
   portalRoute,
   profileRoute,
   notificationRoute,
+  isPendingCoach = false,
   onClose,
   onLogout,
 }: AccountMenuProps) {
@@ -664,7 +662,11 @@ function AccountMenu({
         <div className="flex items-center gap-3">
           <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-sm font-black uppercase text-brand-blue shadow-[0_14px_32px_rgba(255,212,0,0.28)] ring-2 ring-white/80 dark:ring-white/10">
             {avatarUrl ? (
-              <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
+              <img
+                src={avatarUrl}
+                alt={displayName}
+                className="h-full w-full object-cover"
+              />
             ) : (
               initials
             )}
@@ -687,27 +689,33 @@ function AccountMenu({
       </div>
 
       <div className="mt-2 space-y-1">
-        <Link
-          to={ROUTE_PATHS.public.home}
-          onClick={onClose}
-          className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/5 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
-            <Home className="h-4 w-4" />
-          </span>
-          <span>{t('topbar.publicHome', { defaultValue: 'Public Home' })}</span>
-        </Link>
+        {!isPendingCoach ? (
+          <>
+            <Link
+              to={ROUTE_PATHS.public.home}
+              onClick={onClose}
+              className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/5 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
+                <Home className="h-4 w-4" />
+              </span>
+              <span>
+                {t('topbar.publicHome', { defaultValue: 'Public Home' })}
+              </span>
+            </Link>
 
-        <Link
-          to={portalRoute}
-          onClick={onClose}
-          className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/5 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
-            <LayoutDashboard className="h-4 w-4" />
-          </span>
-          <span>{portalLabel}</span>
-        </Link>
+            <Link
+              to={portalRoute}
+              onClick={onClose}
+              className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/5 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
+                <LayoutDashboard className="h-4 w-4" />
+              </span>
+              <span>{portalLabel}</span>
+            </Link>
+          </>
+        ) : null}
 
         <Link
           to={profileRoute}
@@ -717,21 +725,25 @@ function AccountMenu({
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
             <Settings className="h-4 w-4" />
           </span>
-          <span>{t('topbar.profileSettings', { defaultValue: 'Profile settings' })}</span>
-        </Link>
-
-        <Link
-          to={notificationRoute}
-          onClick={onClose}
-          className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/5 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
-            <Bell className="h-4 w-4" />
-
-            {unreadCountForMenuPlaceholder > 0 ? null : null}
+          <span>
+            {t('topbar.profileSettings', { defaultValue: 'Profile settings' })}
           </span>
-          <span>{t('topbar.notifications', { defaultValue: 'Notifications' })}</span>
         </Link>
+
+        {!isPendingCoach ? (
+          <Link
+            to={notificationRoute}
+            onClick={onClose}
+            className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/5 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
+          >
+            <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
+              <Bell className="h-4 w-4" />
+            </span>
+            <span>
+              {t('topbar.notifications', { defaultValue: 'Notifications' })}
+            </span>
+          </Link>
+        ) : null}
 
         <div className="my-2 h-px bg-border dark:bg-white/10" />
 
@@ -749,7 +761,5 @@ function AccountMenu({
     </div>
   );
 }
-
-const unreadCountForMenuPlaceholder = 0;
 
 export default Topbar;

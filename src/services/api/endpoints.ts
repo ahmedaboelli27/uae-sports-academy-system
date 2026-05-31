@@ -68,6 +68,12 @@ export const ENDPOINTS = {
       list: `${API}/admin/coaches`,
       detail: (id: string) => `${API}/admin/coaches/${id}`,
     },
+
+    coachRequests: {
+      list: `${API}/admin/coach-requests`,
+      approve: (id: string) => `${API}/admin/coach-requests/${id}/approve`,
+      reject: (id: string) => `${API}/admin/coach-requests/${id}/reject`,
+    },
     branches: {
       list: `${API}/admin/branches`,
       detail: (id: string) => `${API}/admin/branches/${id}`,

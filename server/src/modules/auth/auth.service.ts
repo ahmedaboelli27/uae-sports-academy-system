@@ -17,7 +17,7 @@ export async function loginUser(input: LoginInput) {
       email: input.email.toLowerCase(),
       deletedAt: null,
     },
-    include: { role: true },
+    include: { role: true, coach: true, parent: true },
   });
 
   if (!user) {
@@ -30,7 +30,10 @@ export async function loginUser(input: LoginInput) {
     throw ApiError.unauthorized('Invalid email or password');
   }
 
-  if (user.status !== 'ACTIVE') {
+  const isPendingCoach =
+    user.roleCode === 'COACH' && user.status === 'TRIAL';
+
+  if (user.status !== 'ACTIVE' && !isPendingCoach) {
     throw ApiError.unauthorized('This account is not active yet');
   }
 
@@ -47,7 +50,8 @@ export async function loginUser(input: LoginInput) {
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
-      role: user.roleCode,
+      role: isPendingCoach ? 'guest' : user.roleCode.toLowerCase(),
+      status: user.status,
       locale: user.locale,
     },
   };
@@ -124,7 +128,7 @@ export async function registerUser(
   }
 
   const passwordHash = await bcrypt.hash(input.password, 10);
-  const status: RecordStatus = mode === 'coach-request' ? 'INACTIVE' : 'ACTIVE';
+  const status: RecordStatus = mode === 'coach-request' ? 'TRIAL' : 'ACTIVE';
 
   const result = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
@@ -168,8 +172,7 @@ export async function registerUser(
             userId: admin.id,
             title: 'New coach registration request',
             body: `${input.firstName} ${input.lastName} requested to register as a coach.`,
-            type: 'SYSTEM',
-            isRead: false,
+            read: false,
           })),
         });
       }
@@ -200,13 +203,16 @@ export async function getCurrentUser(userId: string) {
     throw ApiError.notFound('User not found');
   }
 
+  const isPendingCoach =
+    user.roleCode === 'COACH' && user.status === 'TRIAL';
+
   return {
     id: user.id,
     email: user.email,
     firstName: user.firstName,
     lastName: user.lastName,
     phone: user.phone,
-    role: user.roleCode,
+    role: isPendingCoach ? 'guest' : user.roleCode.toLowerCase(),
     locale: user.locale,
     status: user.status,
     parentId: user.parent?.id ?? null,

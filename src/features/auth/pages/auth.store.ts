@@ -50,8 +50,20 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   loginWithCredentials: async (email, password, mockRole) => {
     const result = await loginData({ email, password }, mockRole);
-    if (result.token) localStorage.setItem('access_token', result.token);
+
+    if (result.token) {
+      localStorage.setItem('access_token', result.token);
+    }
+
     setAuthFromUser(set, result.user);
+
+    if (result.token) {
+      const hydratedUser = await loadCurrentUser();
+
+      if (hydratedUser) {
+        setAuthFromUser(set, hydratedUser);
+      }
+    }
   },
 
   hydrateMe: async () => {

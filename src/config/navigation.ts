@@ -14,6 +14,7 @@ import {
   MapPin,
   MessageSquare,
   Settings,
+  ShieldCheck,
   Trophy,
   UserRound,
   UsersRound,
@@ -179,6 +180,13 @@ export const adminNavItems = [
     label: 'Coaches',
     path: ROUTE_PATHS.admin.coaches,
     icon: Dumbbell,
+  },
+  {
+    labelKey: 'nav.coachRequests',
+    label: 'Coach Requests',
+    path: ROUTE_PATHS.admin.coachRequests,
+    icon: ShieldCheck,
+    allowedRoles: ['admin'],
   },
   {
     labelKey: 'nav.programs',

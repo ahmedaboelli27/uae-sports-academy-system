@@ -2,7 +2,7 @@ import { ENDPOINTS } from '@/services/api/endpoints';
 import { getJson, postJson } from '@/services/api/http';
 import type { LoginCredentialsDto, LoginResponseDto, RegisterPayloadDto } from '../types/auth.dto';
 
-function mapRole(role: string): 'admin' | 'coach' | 'parent' {
+function mapRole(role: string): 'admin' | 'coach' | 'parent' | 'guest' {
   const normalized = role.toLowerCase();
   if (normalized === 'admin') return 'admin';
   if (normalized === 'coach') return 'coach';
@@ -22,7 +22,7 @@ export async function login(credentials: LoginCredentialsDto): Promise<LoginResp
       firstName: String(response.user.firstName ?? ''),
       lastName: String(response.user.lastName ?? ''),
       phone: (response.user.phone as string | null | undefined) ?? null,
-      role: mapRole(String(response.user.role ?? 'parent')),
+      role: mapRole(String(response.user.role ?? 'guest')),
       locale: String(response.user.locale ?? 'en'),
       status: String(response.user.status ?? ''),
     },
@@ -51,7 +51,7 @@ export async function getMe() {
     firstName: String(me.firstName ?? ''),
     lastName: String(me.lastName ?? ''),
     phone: (me.phone as string | null | undefined) ?? null,
-    role: mapRole(String(me.role ?? 'parent')),
+    role: mapRole(String(me.role ?? 'guest')),
     locale: String(me.locale ?? 'en'),
     status: String(me.status ?? ''),
   };

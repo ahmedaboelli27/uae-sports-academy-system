@@ -7,6 +7,7 @@ import ProtectedRoute from '@/app/router/ProtectedRoute';
 import { RoleBasedRedirect } from '@/app/router/RoleBasedRedirect';
 import { ROUTE_PATHS } from '@/app/router/route-paths';
 
+import CoachRequestsPage from '@/features/admin/coach-requests/pages/CoachRequestsPage';
 import AdminDashboardPage from '@/features/admin/pages/AdminDashboardPage';
 import AttendanceDetailsPage from '@/features/admin/pages/AttendanceDetailsPage';
 import AttendanceManagementPage from '@/features/admin/pages/AttendanceManagementPage';
@@ -91,9 +92,9 @@ import MessagesPage from '@/features/parent/pages/MessagesPage';
 import MyChildrenPage from '@/features/parent/pages/MyChildrenPage';
 import ParentDashboardPage from '@/features/parent/pages/ParentDashboardPage';
 import PaymentsPage from '@/features/parent/pages/PaymentsPage';
-import ProfileSettingsPage from '@/features/profile/pages/ProfileSettingsPage';
 import ProgressReportPage from '@/features/parent/pages/ProgressReportPage';
 import SubscriptionsPage from '@/features/parent/pages/SubscriptionsPage';
+import ProfileSettingsPage from '@/features/profile/pages/ProfileSettingsPage';
 
 import AboutPage from '@/features/public/pages/AboutPage';
 import BlogPage from '@/features/public/pages/BlogPage';
@@ -277,6 +278,7 @@ export const router = createBrowserRouter([
           { path: '/admin/parents/:parentId', element: <ParentDetailsPage /> },
 
           { path: ROUTE_PATHS.admin.coaches, element: <CoachesManagementPage /> },
+          { path: ROUTE_PATHS.admin.coachRequests, element: <CoachRequestsPage /> },
           { path: ROUTE_PATHS.admin.coachNew, element: <CoachNewPage /> },
           { path: '/admin/coaches/new', element: <CoachNewPage /> },
           { path: '/admin/coaches/:coachId/edit', element: <CoachEditPage /> },

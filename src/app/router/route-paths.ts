@@ -74,6 +74,7 @@ export const ROUTE_PATHS = {
     studentEdit: (studentId = ':studentId') => `/admin/students/${studentId}/edit`,
     parents: '/admin/parents',
     coaches: '/admin/coaches',
+    coachRequests: '/admin/coach-requests',
     coachNew: '/admin/coaches/new',
     coachDetail: (coachId = ':coachId') => `/admin/coaches/${coachId}`,
     coachEdit: (coachId = ':coachId') => `/admin/coaches/${coachId}/edit`,

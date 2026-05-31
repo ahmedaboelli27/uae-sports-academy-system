@@ -142,6 +142,10 @@ function PublicHeader() {
   const userInitials = useMemo(() => getUserInitials(currentUser), [currentUser]);
 
   const roleLabel = currentUser ? getRoleLabel(currentUser.role) : "Guest";
+  const isPendingCoach =
+    (currentUser?.role === "guest" || currentUser?.role === "coach") && currentUser?.status === "TRIAL";
+
+  const effectiveRoleLabel = isPendingCoach ? "User" : roleLabel;
   const portalPath = currentUser ? getPortalPath(currentUser.role) : ROUTE_PATHS.auth.login;
   const profilePath = currentUser ? getProfilePath(currentUser.role) : ROUTE_PATHS.auth.login;
   const portalLabel = currentUser ? getPortalLabel(currentUser.role) : "My Portal";
@@ -392,7 +396,7 @@ function PublicHeader() {
                       {displayName}
                     </span>
                     <span className="block max-w-[140px] truncate text-xs font-bold text-muted-foreground">
-                      {roleLabel}
+                      {effectiveRoleLabel}
                     </span>
                   </span>
 
@@ -417,9 +421,10 @@ function PublicHeader() {
                       <AccountDropdown
                         user={currentUser}
                         displayName={displayName}
-                        roleLabel={roleLabel}
+                        roleLabel={effectiveRoleLabel}
                         initials={userInitials}
                         portalLabel={portalLabel}
+                        isPendingCoach={isPendingCoach}
                         portalPath={portalPath}
                         profilePath={profilePath}
                         onNavigate={closeMenus}
@@ -505,9 +510,10 @@ function PublicHeader() {
               <AccountDropdown
                 user={currentUser}
                 displayName={displayName}
-                roleLabel={roleLabel}
+                roleLabel={effectiveRoleLabel}
                 initials={userInitials}
                 portalLabel={portalLabel}
+                isPendingCoach={isPendingCoach}
                 portalPath={portalPath}
                 profilePath={profilePath}
                 onNavigate={closeMenus}
@@ -532,20 +538,22 @@ function PublicHeader() {
                         {displayName}
                       </p>
                       <p className="truncate text-xs font-bold text-muted-foreground">
-                        {roleLabel}
+                        {effectiveRoleLabel}
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    <Link
-                      to={portalPath}
-                      onClick={closeMenus}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-blue px-3 py-2.5 text-xs font-black text-white dark:bg-brand-yellow dark:text-brand-blue"
-                    >
-                      <LayoutDashboard className="h-4 w-4" />
-                      Portal
-                    </Link>
+                    {!isPendingCoach ? (
+                      <Link
+                        to={portalPath}
+                        onClick={closeMenus}
+                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-blue px-3 py-2.5 text-xs font-black text-white dark:bg-brand-yellow dark:text-brand-blue"
+                      >
+                        <LayoutDashboard className="h-4 w-4" />
+                        Portal
+                      </Link>
+                    ) : null}
 
                     <button
                       type="button"
@@ -658,6 +666,7 @@ interface AccountDropdownProps {
   roleLabel: string;
   initials: string;
   portalLabel: string;
+  isPendingCoach?: boolean;
   portalPath: string;
   profilePath: string;
   onNavigate: () => void;
@@ -670,6 +679,7 @@ function AccountDropdown({
   roleLabel,
   initials,
   portalLabel,
+  isPendingCoach = false,
   portalPath,
   profilePath,
   onNavigate,
@@ -700,16 +710,18 @@ function AccountDropdown({
       </div>
 
       <div className="mt-2 space-y-1">
-        <Link
-          to={portalPath}
-          onClick={onNavigate}
-          className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/7 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
-            <LayoutDashboard className="h-4 w-4" />
-          </span>
-          <span>{portalLabel}</span>
-        </Link>
+        {!isPendingCoach ? (
+          <Link
+            to={portalPath}
+            onClick={onNavigate}
+            className="group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-brand-blue/7 hover:text-brand-blue dark:text-white/82 dark:hover:bg-white/10 dark:hover:text-white"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-blue/8 text-brand-blue transition group-hover:bg-brand-blue group-hover:text-white dark:bg-brand-yellow/10 dark:text-brand-yellow dark:group-hover:bg-brand-yellow dark:group-hover:text-brand-blue">
+              <LayoutDashboard className="h-4 w-4" />
+            </span>
+            <span>{portalLabel}</span>
+          </Link>
+        ) : null}
 
         <Link
           to={profilePath}
