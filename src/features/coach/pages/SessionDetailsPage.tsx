@@ -24,7 +24,7 @@ import {
     Users,
     Zap,
 } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
     Bar,
@@ -40,6 +40,10 @@ import {
 } from 'recharts';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
+import {
+    getCoachAssignedStudents,
+    getCoachSessionById,
+} from '@/features/coach/services/coach-portal.service';
 import type {
     CoachAssignedPlayerDto,
     CoachPlayerStatus,
@@ -263,20 +267,21 @@ function getPlayerRisk(status: CoachPlayerStatus): PlayerRisk {
     return 'normal';
 }
 
-function getAttendanceStatus(
+
+function getSavedPlayerAttendanceStatus(
     session: CoachSessionDto,
-    player: CoachAssignedPlayerDto,
-): AttendanceStatus {
-    if (session.status === 'completed') {
-        return player.attendanceRate >= 75 ? 'present' : 'absent';
-    }
+    playerId: string,
+) {
+    const record = session.attendanceRecords?.find(
+        (item) => item.studentId === playerId,
+    );
 
-    if (session.status === 'inProgress') {
-        if (player.attendanceRate >= 85) return 'present';
-        if (player.attendanceRate < 78) return 'late';
+    const status = String(record?.status ?? '').toLowerCase();
 
-        return 'notMarked';
-    }
+    if (status === 'present') return 'present';
+    if (status === 'late') return 'late';
+    if (status === 'excused') return 'excused';
+    if (status === 'absent') return 'absent';
 
     return 'notMarked';
 }
@@ -304,7 +309,7 @@ function buildSessionDetails(
             name: player.name,
             age: player.age,
             level: player.level,
-            attendanceStatus: getAttendanceStatus(session, player),
+            attendanceStatus: getSavedPlayerAttendanceStatus(session, player.id),
             attendanceRate: player.attendanceRate,
             progressScore: player.progressScore,
             skillScore: player.skillScore,
@@ -320,20 +325,52 @@ export default function SessionDetailsPage() {
 
     const chartColors = useMemo(() => coachDataService.getChartColors(), []);
     const currentCoach = useMemo(() => coachDataService.getCurrentCoach(), []);
-    const assignedPlayers = useMemo(
-        () => coachDataService.getAssignedPlayers(),
-        [],
-    );
-    const coachSessions = useMemo(() => coachDataService.getTodaySessions(), []);
+    const [session, setSession] = useState<CoachSessionDetailsView | null>(null);
+    const [isLoadingSession, setIsLoadingSession] = useState(true);
+    const [sessionError, setSessionError] = useState('');
 
-    const sessions = useMemo(() => {
-        return coachSessions.map((session) =>
-            buildSessionDetails(session, assignedPlayers, currentCoach.name),
-        );
-    }, [assignedPlayers, coachSessions, currentCoach.name]);
+    useEffect(() => {
+        let isMounted = true;
 
-    const requestedSessionId = sessionId ?? sessions[0]?.id;
-    const session = sessions.find((item) => item.id === requestedSessionId);
+        async function loadSessionDetails() {
+            if (!sessionId) {
+                setSessionError('Session id was not found.');
+                setIsLoadingSession(false);
+                return;
+            }
+
+            try {
+                setSessionError('');
+
+                const [apiSession, assignedPlayers] = await Promise.all([
+                    getCoachSessionById(sessionId),
+                    getCoachAssignedStudents(),
+                ]);
+
+                if (!isMounted) return;
+
+                setSession(
+                    buildSessionDetails(apiSession, assignedPlayers, currentCoach.name),
+                );
+            } catch (error) {
+                console.error(error);
+
+                if (isMounted) {
+                    setSessionError('Could not load session details from database.');
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoadingSession(false);
+                }
+            }
+        }
+
+        void loadSessionDetails();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [currentCoach.name, sessionId]);
 
     const summary = useMemo(() => {
         if (!session) {
@@ -462,6 +499,28 @@ export default function SessionDetailsPage() {
             skill: player.skillScore,
         }));
     }, [session]);
+
+    if (isLoadingSession) {
+        return (
+            <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+                <h1 className="text-2xl font-black">Loading session details...</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                    Please wait while we load session data from the database.
+                </p>
+            </main>
+        );
+    }
+
+    if (sessionError) {
+        return (
+            <main className="rounded-[2rem] border border-red-200 bg-card p-8 text-center shadow-sm">
+                <h1 className="text-2xl font-black text-red-600">Unable to load session</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                    {sessionError}
+                </p>
+            </main>
+        );
+    }
 
     if (!session) {
         return <AccessDeniedPage />;

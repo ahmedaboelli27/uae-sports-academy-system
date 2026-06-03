@@ -20,7 +20,7 @@ import {
   Target,
   Users,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -38,6 +38,10 @@ import {
 } from 'recharts';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
+import {
+  getCoachAssignedStudents,
+  getCoachSessions,
+} from '@/features/coach/services/coach-portal.service';
 import type {
   CoachAssignedPlayerDto,
   CoachSessionDto,
@@ -104,29 +108,47 @@ function getPlayersForSession(
   return players.slice(0, Math.min(session.assignedPlayers, players.length));
 }
 
-function getScheduleMeta(session: CoachSessionDto): {
-  day: WeekDay;
-  date: string;
-} {
-  const meta: Record<string, { day: WeekDay; date: string }> = {
-    'session-001': { day: 'Mon', date: '2026-06-01' },
-    'session-002': { day: 'Tue', date: '2026-06-02' },
-    'session-003': { day: 'Wed', date: '2026-06-03' },
-    'session-004': { day: 'Thu', date: '2026-06-04' },
-    'session-005': { day: 'Fri', date: '2026-06-05' },
-  };
+function getSessionDateObject(session: CoachSessionDto) {
+  const date = new Date(session.startAt ?? session.sessionDate ?? '');
 
-  return meta[session.id] ?? { day: 'Sat', date: '2026-06-06' };
+  if (!Number.isNaN(date.getTime())) return date;
+
+  return new Date();
+}
+
+function getSessionDay(session: CoachSessionDto): WeekDay {
+  const date = getSessionDateObject(session);
+  const days: WeekDay[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  return days[date.getDay()];
+}
+
+function getSessionDateLabel(session: CoachSessionDto) {
+  const date = getSessionDateObject(session);
+
+  return date.toLocaleDateString([], {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function getScheduleMeta(session: CoachSessionDto) {
+  return {
+    day: getSessionDay(session),
+    date: getSessionDateLabel(session),
+  };
 }
 
 function getSessionEndTime(session: CoachSessionDto) {
-  if (session.id === 'session-001') return '05:30 PM';
-  if (session.id === 'session-002') return '07:30 PM';
-  if (session.id === 'session-003') return '08:30 PM';
-  if (session.id === 'session-004') return '06:30 PM';
-  if (session.id === 'session-005') return '08:00 PM';
+  const date = new Date(session.endAt ?? '');
 
-  return session.time;
+  if (Number.isNaN(date.getTime())) return session.time;
+
+  return date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function getSessionFocus(session: CoachSessionDto) {
@@ -174,7 +196,7 @@ function buildScheduleSessions(
       startTime: session.time,
       endTime: getSessionEndTime(session),
       location: session.court,
-      assignedStudents: session.assignedPlayers,
+      assignedStudents: linkedPlayers.length || session.assignedPlayers,
       attendanceCompletion,
       focus: getSessionFocus(session),
       linkedPlayers,
@@ -199,15 +221,13 @@ function mergeSessions(
 export default function CoachSchedulePage() {
   const chartColors = useMemo(() => coachDataService.getChartColors(), []);
   const currentCoach = useMemo(() => coachDataService.getCurrentCoach(), []);
-  const assignedPlayers = useMemo(
-    () => coachDataService.getAssignedPlayers(),
-    [],
-  );
-  const todaySessions = useMemo(() => coachDataService.getTodaySessions(), []);
-  const upcomingSessions = useMemo(
-    () => coachDataService.getUpcomingSessions(),
-    [],
-  );
+  const [assignedPlayers, setAssignedPlayers] = useState<CoachAssignedPlayerDto[]>([]);
+  const [coachApiSessions, setCoachApiSessions] = useState<CoachSessionDto[]>([]);
+  const [isLoadingSchedule, setIsLoadingSchedule] = useState(true);
+  const [scheduleError, setScheduleError] = useState('');
+
+  const todaySessions = coachApiSessions;
+  const upcomingSessions: CoachSessionDto[] = [];
 
   const coachSessions = useMemo(() => {
     return buildScheduleSessions(
@@ -222,9 +242,44 @@ export default function CoachSchedulePage() {
     CoachSessionStatus | 'all'
   >('all');
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
-  const [selectedSessionId, setSelectedSessionId] = useState(
-    coachSessions[0]?.id ?? '',
-  );
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadCoachSchedule() {
+      try {
+        setScheduleError('');
+
+        const [players, sessions] = await Promise.all([
+          getCoachAssignedStudents(),
+          getCoachSessions(),
+        ]);
+
+        if (!isMounted) return;
+
+        setAssignedPlayers(players);
+        setCoachApiSessions(sessions);
+        setSelectedSessionId((current) => current || sessions[0]?.id || '');
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setScheduleError('Could not load coach schedule from database.');
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingSchedule(false);
+        }
+      }
+    }
+
+    void loadCoachSchedule();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const filteredSessions = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -375,6 +430,28 @@ export default function CoachSchedulePage() {
         <h1 className="text-2xl font-black">No assigned schedule</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           No sessions are currently assigned to this coach account.
+        </p>
+      </main>
+    );
+  }
+
+  if (isLoadingSchedule) {
+    return (
+      <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black">Loading coach schedule...</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Please wait while we load schedule data from the database.
+        </p>
+      </main>
+    );
+  }
+
+  if (scheduleError) {
+    return (
+      <main className="rounded-[2rem] border border-red-200 bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black text-red-600">Unable to load schedule</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {scheduleError}
         </p>
       </main>
     );

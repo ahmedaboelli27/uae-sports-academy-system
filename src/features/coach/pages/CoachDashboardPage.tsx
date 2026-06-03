@@ -1,3 +1,20 @@
+import { coachDataService } from '@/features/coach/services/coach-data.service';
+import {
+  getCoachAssignedStudents,
+  getCoachDashboard,
+  getCoachSessions,
+  searchCoachAssignedStudents,
+  type CoachDashboardDto,
+} from '@/features/coach/services/coach-portal.service';
+import type {
+  CoachAssignedPlayerDto,
+  CoachPlayerStatus,
+  CoachSessionDto,
+  CoachSessionStatus,
+  CoachTaskDto,
+  CoachTaskPriority,
+} from '@/features/coach/types/coach.dto';
+import { getProfile as getAccountProfile } from '@/features/profile/services/profile.service';
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
@@ -24,7 +41,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -40,15 +57,24 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { coachDataService } from '@/features/coach/services/coach-data.service';
-import type {
-  CoachAssignedPlayerDto,
-  CoachSessionDto,
-  CoachSessionStatus,
-  CoachTaskDto,
-  CoachTaskPriority,
-  CoachPlayerStatus,
-} from '@/features/coach/types/coach.dto';
+
+function resolveAssetUrl(value?: string | null) {
+  if (!value) return '';
+
+  if (value.startsWith('data:') || value.startsWith('http://') || value.startsWith('https://')) {
+    return value;
+  }
+
+  const apiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+  const origin = String(apiUrl).replace(/\/api\/?$/, '');
+
+  return `${origin}${value.startsWith('/') ? value : `/${value}`}`;
+}
+
+interface CoachAccountSnapshot {
+  fullName: string;
+  avatarUrl: string;
+}
 
 function getSessionStatusLabel(status: CoachSessionStatus) {
   const labels: Record<CoachSessionStatus, string> = {
@@ -85,33 +111,182 @@ function getPriorityLabel(priority: CoachTaskPriority) {
 
 export default function CoachDashboardPage() {
   const [searchTerm, setSearchTerm] = useState('');
+  const [account, setAccount] = useState<CoachAccountSnapshot | null>(null);
 
   const coach = useMemo(() => coachDataService.getCurrentCoach(), []);
   const chartColors = useMemo(() => coachDataService.getChartColors(), []);
-  const todaySessions = useMemo(() => coachDataService.getTodaySessions(), []);
-  const upcomingSessions = useMemo(
-    () => coachDataService.getUpcomingSessions(),
-    [],
-  );
-  const assignedPlayers = useMemo(
-    () => coachDataService.getAssignedPlayers(),
-    [],
-  );
-  const coachTasks = useMemo(() => coachDataService.getCoachTasks(), []);
-  const attendanceTrend = useMemo(
-    () => coachDataService.getAttendanceTrend(),
-    [],
-  );
-  const capacityData = useMemo(() => coachDataService.getCapacityData(), []);
-  const summary = useMemo(() => coachDataService.getDashboardSummary(), []);
-  const playerStatusBreakdown = useMemo(
-    () => coachDataService.getPlayerStatusBreakdown(),
-    [],
-  );
+  const [coachSessions, setCoachSessions] = useState<CoachSessionDto[]>([]);
+
+  const todaySessions = useMemo(() => {
+    const today = new Date();
+
+    return coachSessions.filter((session) => {
+      const date = new Date(session.startAt ?? session.sessionDate ?? '');
+
+      return (
+        !Number.isNaN(date.getTime()) &&
+        date.getFullYear() === today.getFullYear() &&
+        date.getMonth() === today.getMonth() &&
+        date.getDate() === today.getDate()
+      );
+    });
+  }, [coachSessions]);
+
+  const upcomingSessions = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    return coachSessions.filter((session) => {
+      const date = new Date(session.startAt ?? session.sessionDate ?? '');
+
+      return !Number.isNaN(date.getTime()) && date >= today;
+    });
+  }, [coachSessions]);
+  const [assignedPlayers, setAssignedPlayers] = useState<CoachAssignedPlayerDto[]>([]);
+  const [dashboardData, setDashboardData] = useState<CoachDashboardDto | null>(null);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(true);
+  const coachTasks = useMemo(() => {
+    const lowAttendancePlayers = assignedPlayers
+      .filter((player) => player.attendanceRate < 75)
+      .slice(0, 5);
+
+    return lowAttendancePlayers.map((player) => ({
+      id: `follow-${player.id}`,
+      coachId: account?.fullName ?? '',
+      title: `Follow up with ${player.name}`,
+      description: `${player.name} has an attendance rate of ${player.attendanceRate}%.`,
+      priority: player.attendanceRate < 50 ? 'high' : 'medium',
+      due: 'Today',
+      href: `/coach/students/${player.id}`,
+    })) as CoachTaskDto[];
+  }, [account?.fullName, assignedPlayers]);
+
+  const attendanceTrend = useMemo(() => {
+    return upcomingSessions.slice(0, 7).map((session) => ({
+      day: session.time,
+      attendance: session.assignedPlayers
+        ? Math.round((session.attendanceMarked / session.assignedPlayers) * 100)
+        : 0,
+      completion: session.assignedPlayers
+        ? Math.round((session.attendanceMarked / session.assignedPlayers) * 100)
+        : 0,
+    }));
+  }, [upcomingSessions]);
+
+  const capacityData = useMemo(() => {
+    return upcomingSessions.slice(0, 6).map((session) => ({
+      name: session.time,
+      assigned: session.assignedPlayers,
+      remaining: Math.max(session.capacity - session.assignedPlayers, 0),
+    }));
+  }, [upcomingSessions]);
+
+  const summary = useMemo(() => {
+    return {
+      totalSessions: todaySessions.length,
+      totalAssignedPlayers:
+        dashboardData?.totalAssignedPlayers ?? assignedPlayers.length,
+      averageAttendance:
+        dashboardData?.averageAttendance ??
+        (assignedPlayers.length
+          ? Math.round(
+            assignedPlayers.reduce(
+              (total, player) => total + player.attendanceRate,
+              0,
+            ) / assignedPlayers.length,
+          )
+          : 0),
+      pendingNotes: dashboardData?.followUpPlayers ?? 0,
+      attendanceCompletion: todaySessions.length ? Math.round((todaySessions.filter((session) => session.status === 'completed').length / todaySessions.length) * 100) : 0,
+      attendancePending: todaySessions.filter((session) => session.status === 'attendancePending').length,
+    };
+  }, [assignedPlayers, dashboardData, todaySessions, upcomingSessions.length]);
+  const playerStatusBreakdown = useMemo(() => {
+    return [
+      {
+        name: 'Active',
+        value: dashboardData?.activePlayers ?? 0,
+        color: chartColors.green,
+      },
+      {
+        name: 'Follow-up',
+        value: dashboardData?.followUpPlayers ?? 0,
+        color: chartColors.orange,
+      },
+    ].filter((item) => item.value > 0);
+  }, [chartColors, dashboardData]);
 
   const filteredPlayers = useMemo(() => {
-    return coachDataService.searchAssignedPlayers(assignedPlayers, searchTerm);
+    return searchCoachAssignedStudents(assignedPlayers, searchTerm);
   }, [assignedPlayers, searchTerm]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadDashboardData() {
+      try {
+        const [players, dashboard, sessions] = await Promise.all([
+          getCoachAssignedStudents(),
+          getCoachDashboard(),
+          getCoachSessions(),
+        ]);
+
+        if (!isMounted) return;
+
+        setAssignedPlayers(players);
+        setDashboardData(dashboard);
+        setCoachSessions(sessions);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (isMounted) {
+          setIsLoadingDashboard(false);
+        }
+      }
+    }
+
+    void loadDashboardData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadCoachAccount() {
+      try {
+        const profile = await getAccountProfile();
+
+        if (!isMounted) return;
+
+        setAccount({
+          fullName: `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim(),
+          avatarUrl: profile.avatarUrl ?? '',
+        });
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    void loadCoachAccount();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  if (isLoadingDashboard) {
+    return (
+      <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black">Loading coach dashboard...</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Please wait while we load dashboard data from the database.
+        </p>
+      </main>
+    );
+  }
 
   return (
     <main className="space-y-8">
@@ -428,7 +603,7 @@ export default function CoachDashboardPage() {
         </div>
 
         <aside className="space-y-6">
-          <CoachSummaryPanel coach={coach} playersCount={assignedPlayers.length} />
+          <CoachSummaryPanel coach={coach} account={account} playersCount={assignedPlayers.length} />
 
           <section className="rounded-[2rem] border border-border bg-card p-5 shadow-sm sm:p-6">
             <div className="mb-5 flex items-center justify-between">
@@ -746,23 +921,33 @@ function PlayerCard({ player }: { player: CoachAssignedPlayerDto }) {
 
 function CoachSummaryPanel({
   coach,
+  account,
   playersCount,
 }: {
   coach: ReturnType<typeof coachDataService.getCurrentCoach>;
+  account: CoachAccountSnapshot | null;
   playersCount: number;
 }) {
   return (
     <aside className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-sm">
       <div className="bg-gradient-to-br from-brand-blue via-brand-blue-dark to-brand-dark p-6 text-white">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-yellow text-brand-blue">
-          <Trophy className="h-7 w-7" />
+        <div className="mb-4 flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-brand-blue">
+          {account?.avatarUrl ? (
+            <img
+              src={resolveAssetUrl(account.avatarUrl)}
+              alt={account.fullName || coach.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Trophy className="h-7 w-7" />
+          )}
         </div>
 
         <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-yellow">
           Coach Summary
         </p>
 
-        <h2 className="mt-2 text-2xl font-black leading-tight">{coach.name}</h2>
+        <h2 className="mt-2 text-2xl font-black leading-tight">{account?.fullName || coach.name}</h2>
 
         <p className="mt-3 text-sm font-semibold leading-7 text-white/72">
           {coach.specialization} · {coach.branch} · {coach.levels.join(' / ')}

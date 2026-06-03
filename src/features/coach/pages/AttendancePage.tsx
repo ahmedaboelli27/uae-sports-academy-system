@@ -22,7 +22,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bar,
@@ -38,6 +38,14 @@ import {
 } from 'recharts';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
+import {
+  saveCoachAttendanceRecord,
+  type CoachAttendanceStatusPayload,
+} from '@/features/coach/services/coach-attendance.service';
+import {
+  getCoachAssignedStudents,
+  getCoachSessions,
+} from '@/features/coach/services/coach-portal.service';
 import type {
   CoachAssignedPlayerDto,
   CoachSessionDto,
@@ -190,6 +198,43 @@ function getRecordKey(sessionId: string, playerId: string) {
   return `${sessionId}:${playerId}`;
 }
 
+function toBackendAttendanceStatus(
+  status: AttendanceStatus,
+): CoachAttendanceStatusPayload | null {
+  if (status === 'present') return 'PRESENT';
+  if (status === 'absent') return 'ABSENT';
+  if (status === 'late') return 'LATE';
+  if (status === 'excused') return 'EXCUSED';
+
+  return null;
+}
+
+function fromBackendAttendanceStatus(status?: string | null): AttendanceStatus {
+  const normalized = String(status ?? '').toLowerCase();
+
+  if (normalized === 'present') return 'present';
+  if (normalized === 'absent') return 'absent';
+  if (normalized === 'late') return 'late';
+  if (normalized === 'excused') return 'excused';
+
+  return 'notMarked';
+}
+
+function mergeSavedAttendanceRecords(sessions: AttendanceSessionView[]) {
+  const records = createInitialRecords(sessions);
+
+  sessions.forEach((session) => {
+    session.attendanceRecords?.forEach((record) => {
+      records[getRecordKey(session.id, record.studentId)] = {
+        status: fromBackendAttendanceStatus(record.status),
+        note: record.notes ?? record.note ?? '',
+      };
+    });
+  });
+
+  return records;
+}
+
 export default function AttendancePage() {
   const [searchParams] = useSearchParams();
   const sessionIdFromUrl = searchParams.get('sessionId');
@@ -197,8 +242,10 @@ export default function AttendancePage() {
 
   const chartColors = useMemo(() => coachDataService.getChartColors(), []);
   const coach = useMemo(() => coachDataService.getCurrentCoach(), []);
-  const coachSessions = useMemo(() => coachDataService.getTodaySessions(), []);
-  const assignedPlayers = useMemo(() => coachDataService.getAssignedPlayers(), []);
+  const [coachSessions, setCoachSessions] = useState<CoachSessionDto[]>([]);
+  const [assignedPlayers, setAssignedPlayers] = useState<CoachAssignedPlayerDto[]>([]);
+  const [isLoadingAttendance, setIsLoadingAttendance] = useState(true);
+  const [attendanceError, setAttendanceError] = useState('');
 
   const sessions = useMemo(() => {
     return buildAttendanceSessions(coachSessions, assignedPlayers);
@@ -226,6 +273,53 @@ export default function AttendancePage() {
     createInitialRecords(sessions),
   );
   const [savedMessage, setSavedMessage] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadAttendanceData() {
+      try {
+        setAttendanceError('');
+
+        const [sessionsData, playersData] = await Promise.all([
+          getCoachSessions(),
+          getCoachAssignedStudents(),
+        ]);
+
+        if (!isMounted) return;
+
+        setCoachSessions(sessionsData);
+        setAssignedPlayers(playersData);
+
+        const builtSessions = buildAttendanceSessions(sessionsData, playersData);
+        setRecords(mergeSavedAttendanceRecords(builtSessions));
+
+        const requestedSession =
+          sessionIdFromUrl && builtSessions.some((session) => session.id === sessionIdFromUrl)
+            ? sessionIdFromUrl
+            : builtSessions[0]?.id ?? '';
+
+        setSelectedSessionId((current) => current || requestedSession);
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setAttendanceError('Could not load attendance data from database.');
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingAttendance(false);
+        }
+      }
+    }
+
+    void loadAttendanceData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionIdFromUrl]);
+
 
   const selectedSession =
     sessions.find((session) => session.id === selectedSessionId) ?? sessions[0];
@@ -400,11 +494,70 @@ export default function AttendancePage() {
     setSavedMessage('');
   };
 
-  const saveAttendance = () => {
-    setSavedMessage(
-      'Attendance saved locally. Backend attendance endpoint will be connected later.',
-    );
+  const saveAttendance = async () => {
+    if (!selectedSession) return;
+
+    const payloads = selectedSession.players
+      .map((player) => {
+        const record = records[getRecordKey(selectedSession.id, player.id)];
+        const status = toBackendAttendanceStatus(record?.status ?? 'notMarked');
+
+        if (!status) return null;
+
+        return {
+          sessionId: selectedSession.id,
+          studentId: player.id,
+          status,
+          notes: record?.note ?? null,
+        };
+      })
+      .filter(Boolean);
+
+    if (payloads.length === 0) {
+      setSavedMessage('Please mark at least one player before saving.');
+      return;
+    }
+
+    try {
+      await Promise.all(
+        payloads.map((payload) =>
+          saveCoachAttendanceRecord(payload as {
+            sessionId: string;
+            studentId: string;
+            status: CoachAttendanceStatusPayload;
+            notes?: string | null;
+          }),
+        ),
+      );
+
+      setSavedMessage('Attendance saved successfully to the database.');
+    } catch (error) {
+      console.error(error);
+      setSavedMessage('Could not save attendance. Please try again.');
+    }
   };
+
+  if (isLoadingAttendance) {
+    return (
+      <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black">Loading attendance...</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Please wait while we load sessions and players from the database.
+        </p>
+      </main>
+    );
+  }
+
+  if (attendanceError) {
+    return (
+      <main className="rounded-[2rem] border border-red-200 bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black text-red-600">Unable to load attendance</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {attendanceError}
+        </p>
+      </main>
+    );
+  }
 
   if (!selectedSession) {
     return (

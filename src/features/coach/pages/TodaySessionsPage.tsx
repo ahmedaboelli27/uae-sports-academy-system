@@ -24,7 +24,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -42,6 +42,10 @@ import {
 } from 'recharts';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
+import {
+  getCoachAssignedStudents,
+  getCoachSessions,
+} from '@/features/coach/services/coach-portal.service';
 import type {
   CoachAssignedPlayerDto,
   CoachSessionDto,
@@ -222,14 +226,28 @@ function getHourlyLabel(time: string) {
   return time.replace(':00 ', ' ');
 }
 
+function isSameLocalDate(value?: string | null) {
+  if (!value) return false;
+
+  const date = new Date(value);
+  const today = new Date();
+
+  if (Number.isNaN(date.getTime())) return false;
+
+  return (
+    date.getFullYear() === today.getFullYear() &&
+    date.getMonth() === today.getMonth() &&
+    date.getDate() === today.getDate()
+  );
+}
+
 export default function TodaySessionsPage() {
   const chartColors = useMemo(() => coachDataService.getChartColors(), []);
   const currentCoach = useMemo(() => coachDataService.getCurrentCoach(), []);
-  const assignedPlayers = useMemo(
-    () => coachDataService.getAssignedPlayers(),
-    [],
-  );
-  const coachSessions = useMemo(() => coachDataService.getTodaySessions(), []);
+  const [assignedPlayers, setAssignedPlayers] = useState<CoachAssignedPlayerDto[]>([]);
+  const [coachSessions, setCoachSessions] = useState<CoachSessionDto[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(true);
+  const [sessionsError, setSessionsError] = useState('');
 
   const todaySessions = useMemo(() => {
     return buildTodaySessions(coachSessions, assignedPlayers, currentCoach.name);
@@ -240,9 +258,48 @@ export default function TodaySessionsPage() {
     'all',
   );
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
-  const [selectedSessionId, setSelectedSessionId] = useState(
-    todaySessions[0]?.id ?? '',
-  );
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadCoachSessions() {
+      try {
+        setSessionsError('');
+
+        const [players, sessions] = await Promise.all([
+          getCoachAssignedStudents(),
+          getCoachSessions(),
+        ]);
+
+        if (!isMounted) return;
+
+        const todayOnlySessions = sessions.filter((session) =>
+          isSameLocalDate(session.startAt ?? session.sessionDate),
+        );
+
+        setAssignedPlayers(players);
+        setCoachSessions(todayOnlySessions);
+        setSelectedSessionId((current) => current || todayOnlySessions[0]?.id || '');
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setSessionsError('Could not load coach sessions from database.');
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingSessions(false);
+        }
+      }
+    }
+
+    void loadCoachSessions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const filteredSessions = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -380,6 +437,28 @@ export default function TodaySessionsPage() {
     setStatusFilter('all');
     setLevelFilter('all');
   };
+
+  if (isLoadingSessions) {
+    return (
+      <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black">Loading coach sessions...</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Please wait while we load sessions from the database.
+        </p>
+      </main>
+    );
+  }
+
+  if (sessionsError) {
+    return (
+      <main className="rounded-[2rem] border border-red-200 bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black text-red-600">Unable to load sessions</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {sessionsError}
+        </p>
+      </main>
+    );
+  }
 
   if (!selectedSession) {
     return (

@@ -35,9 +35,20 @@ export interface CoachProfileDto {
   rating: number;
 }
 
+export interface CoachSessionAttendanceRecordDto {
+  id?: string;
+  studentId: string;
+  status?: string | null;
+  notes?: string | null;
+  note?: string | null;
+}
+
 export interface CoachSessionDto {
   id: string;
   assignedCoachIds: string[];
+  startAt?: string;
+  endAt?: string;
+  sessionDate?: string;
   title: string;
   program: string;
   branch: string;
@@ -49,6 +60,7 @@ export interface CoachSessionDto {
   assignedPlayers: number;
   attendanceMarked: number;
   capacity: number;
+  attendanceRecords?: CoachSessionAttendanceRecordDto[];
 }
 
 export interface CoachSkillSummaryDto {
