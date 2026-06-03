@@ -26,8 +26,10 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getProfile as getAccountProfile, updateProfile as updateAccountProfile, uploadAvatar } from '@/features/profile/services/profile.service';
+import { useAuthStore } from '@/features/auth/pages/auth.store';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
 import type { CoachProfileDto } from '@/features/coach/types/coach.dto';
@@ -38,6 +40,7 @@ type AvailabilityStatus = 'available' | 'limited' | 'unavailable';
 interface CoachAccountProfile {
   firstName: string;
   lastName: string;
+  avatarUrl?: string | null;
   email: string;
   phone: string;
   emergencyPhone: string;
@@ -166,6 +169,19 @@ function buildInitialProfile(coach: CoachProfileDto): CoachAccountProfile {
   };
 }
 
+function resolveAssetUrl(value?: string | null) {
+  if (!value) return "";
+
+  if (value.startsWith("data:") || value.startsWith("http://") || value.startsWith("https://")) {
+    return value;
+  }
+
+  const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api";
+  const origin = String(apiUrl).replace(/\/api\/?$/, "");
+
+  return `${origin}${value.startsWith("/") ? value : `/${value}`}`;
+}
+
 function getLevelLabel(level: CoachLevel) {
   const labels: Record<CoachLevel, string> = {
     beginner: 'Beginner',
@@ -188,6 +204,8 @@ function getAvailabilityLabel(status: AvailabilityStatus) {
 }
 
 export default function CoachSettingsPage() {
+  const currentUser = useAuthStore((state) => state.currentUser);
+  const setCurrentUser = useAuthStore((state) => state.setCurrentUser);
   const currentCoach = useMemo(() => coachDataService.getCurrentCoach(), []);
 
   const defaultProfile = useMemo(
@@ -215,6 +233,68 @@ export default function CoachSettingsPage() {
   const [darkModePreference, setDarkModePreference] = useState(false);
   const [publicCoachProfile, setPublicCoachProfile] = useState(true);
   const [savedMessage, setSavedMessage] = useState('');
+  const [, setIsLoadingProfile] = useState(true);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadRealProfile() {
+      try {
+        const account = await getAccountProfile();
+
+        if (!isMounted) return;
+
+        setProfile((current) => ({
+          ...current,
+          firstName: account.firstName ?? current.firstName,
+          lastName: account.lastName ?? current.lastName,
+          email: account.email ?? current.email,
+          phone: account.phone ?? '',
+          avatarUrl: account.avatarUrl ?? '',
+        }));
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (isMounted) {
+          setIsLoadingProfile(false);
+        }
+      }
+    }
+
+    void loadRealProfile();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleAvatarUpload = async (file?: File | null) => {
+    if (!file) return;
+
+    setSavedMessage('');
+
+    try {
+      const account = await uploadAvatar(file);
+
+      setProfile((current) => ({
+        ...current,
+        avatarUrl: account.avatarUrl ?? '',
+      }));
+
+      if (currentUser) {
+        setCurrentUser({
+          ...currentUser,
+          avatarUrl: account.avatarUrl ?? null,
+        });
+      }
+
+      setSavedMessage('Profile photo updated successfully.');
+    } catch (error) {
+      console.error(error);
+      setSavedMessage('Could not update profile photo.');
+    }
+  };
 
   const summary = useMemo(() => {
     const availableDays = availability.filter(
@@ -289,10 +369,44 @@ export default function CoachSettingsPage() {
     setSavedMessage('');
   };
 
-  const saveSettings = () => {
-    setSavedMessage(
-      'Coach settings saved locally. Backend profile/settings endpoint will be connected later.',
-    );
+  const saveSettings = async () => {
+    setIsSavingProfile(true);
+    setSavedMessage('');
+
+    try {
+      const account = await updateAccountProfile({
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        email: profile.email,
+        phone: profile.phone || null,
+      });
+
+      setProfile((current) => ({
+        ...current,
+        firstName: account.firstName ?? current.firstName,
+        lastName: account.lastName ?? current.lastName,
+        email: account.email ?? current.email,
+        phone: account.phone ?? '',
+        avatarUrl: account.avatarUrl ?? current.avatarUrl,
+      }));
+
+      if (currentUser) {
+        setCurrentUser({
+          ...currentUser,
+          firstName: account.firstName ?? currentUser.firstName,
+          lastName: account.lastName ?? currentUser.lastName,
+          email: account.email ?? currentUser.email,
+          avatarUrl: account.avatarUrl ?? currentUser.avatarUrl,
+        });
+      }
+
+      setSavedMessage('Coach profile saved successfully.');
+    } catch (error) {
+      console.error(error);
+      setSavedMessage('Could not save coach profile.');
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   return (
@@ -325,7 +439,7 @@ export default function CoachSettingsPage() {
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand-yellow px-5 text-sm font-black text-brand-blue shadow-[0_18px_35px_rgba(255,212,0,0.25)] transition hover:-translate-y-0.5 hover:bg-white"
               >
                 <Save className="h-4 w-4" />
-                Save Settings
+                {isSavingProfile ? 'Saving...' : 'Save Settings'}
               </button>
 
               <button
@@ -424,6 +538,30 @@ export default function CoachSettingsPage() {
               title="Profile Information"
               description="Manage the coach profile information used inside the Coach Portal."
             />
+
+            <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[2rem] bg-brand-blue text-white dark:bg-brand-yellow dark:text-brand-blue">
+                {profile.avatarUrl ? (
+                  <img
+                    src={resolveAssetUrl(profile.avatarUrl)}
+                    alt={`${profile.firstName} ${profile.lastName}`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <UserRound className="h-12 w-12" />
+                )}
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-full bg-brand-blue px-5 py-3 text-sm font-black text-white transition hover:bg-brand-blue-dark dark:bg-brand-yellow dark:text-brand-blue">
+                Upload Profile Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => handleAvatarUpload(event.target.files?.[0])}
+                  className="hidden"
+                />
+              </label>
+            </div>
 
             <div className="grid gap-4 md:grid-cols-2">
               <InputField
@@ -1048,8 +1186,16 @@ function CoachSummaryPanel({ profile }: { profile: CoachAccountProfile }) {
   return (
     <aside className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-sm">
       <div className="bg-gradient-to-br from-brand-blue via-brand-blue-dark to-brand-dark p-6 text-white">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-yellow text-brand-blue">
-          <Star className="h-7 w-7" />
+        <div className="mb-4 flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-brand-blue">
+          {profile.avatarUrl ? (
+            <img
+              src={resolveAssetUrl(profile.avatarUrl)}
+              alt={`${profile.firstName} ${profile.lastName}`}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Star className="h-7 w-7" />
+          )}
         </div>
 
         <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-yellow">

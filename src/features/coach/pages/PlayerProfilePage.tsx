@@ -24,7 +24,7 @@ import {
     Users,
     Zap,
 } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
     Area,
@@ -42,6 +42,7 @@ import {
 } from 'recharts';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
+import { getCoachStudentById } from '@/features/coach/services/coach-portal.service';
 import type {
     CoachAssignedPlayerDto,
     CoachPlayerStatus,
@@ -290,12 +291,46 @@ export default function PlayerProfilePage() {
 
     const chartColors = useMemo(() => coachDataService.getChartColors(), []);
 
-    const assignedStudentsOnly = useMemo(
-        () => coachDataService.getAssignedPlayers(),
-        [],
-    );
+    const [player, setPlayer] = useState<CoachAssignedPlayerDto | null>(null);
+    const [isLoadingPlayer, setIsLoadingPlayer] = useState(true);
+    const [playerError, setPlayerError] = useState('');
 
-    const player = assignedStudentsOnly.find((student) => student.id === playerId);
+    useEffect(() => {
+        let isMounted = true;
+
+        async function loadPlayer() {
+            if (!playerId) {
+                setPlayerError('Player id was not found.');
+                setIsLoadingPlayer(false);
+                return;
+            }
+
+            try {
+                setPlayerError('');
+                const nextPlayer = await getCoachStudentById(playerId);
+
+                if (!isMounted) return;
+
+                setPlayer(nextPlayer);
+            } catch (error) {
+                console.error(error);
+
+                if (isMounted) {
+                    setPlayerError('Could not load player profile from database.');
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoadingPlayer(false);
+                }
+            }
+        }
+
+        void loadPlayer();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [playerId]);
 
     const skills = useMemo(() => {
         return player ? buildSkillAssessments(player) : [];
@@ -316,6 +351,28 @@ export default function PlayerProfilePage() {
     const safetyNotes = useMemo(() => {
         return player ? buildSafetyNotes(player) : [];
     }, [player]);
+
+    if (isLoadingPlayer) {
+        return (
+            <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+                <h1 className="text-2xl font-black">Loading player profile...</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                    Please wait while we load the profile from the database.
+                </p>
+            </main>
+        );
+    }
+
+    if (playerError) {
+        return (
+            <main className="rounded-[2rem] border border-red-200 bg-card p-8 text-center shadow-sm">
+                <h1 className="text-2xl font-black text-red-600">Unable to load profile</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                    {playerError}
+                </p>
+            </main>
+        );
+    }
 
     if (!player) {
         return <AccessDeniedPage />;

@@ -23,7 +23,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -41,6 +41,7 @@ import {
 } from 'recharts';
 
 import { coachDataService } from '@/features/coach/services/coach-data.service';
+import { getCoachAssignedStudents, searchCoachAssignedStudents } from '@/features/coach/services/coach-portal.service';
 import type {
   CoachAssignedPlayerDto,
   CoachPlayerStatus,
@@ -72,10 +73,9 @@ function getSkillStatusLabel(status: CoachSkillStatus) {
 
 export default function AssignedStudentsPage() {
   const chartColors = useMemo(() => coachDataService.getChartColors(), []);
-  const assignedStudents = useMemo(
-    () => coachDataService.getAssignedPlayers(),
-    [],
-  );
+  const [assignedStudents, setAssignedStudents] = useState<CoachAssignedPlayerDto[]>([]);
+  const [isLoadingStudents, setIsLoadingStudents] = useState(true);
+  const [studentsError, setStudentsError] = useState('');
   const attendanceTrend = useMemo(
     () => coachDataService.getAttendanceTrend(),
     [],
@@ -87,9 +87,7 @@ export default function AssignedStudentsPage() {
   const [statusFilter, setStatusFilter] = useState<CoachPlayerStatus | 'all'>(
     'all',
   );
-  const [selectedStudentId, setSelectedStudentId] = useState(
-    assignedStudents[0]?.id ?? '',
-  );
+  const [selectedStudentId, setSelectedStudentId] = useState('');
 
   const programs = useMemo(() => {
     return Array.from(
@@ -97,8 +95,40 @@ export default function AssignedStudentsPage() {
     );
   }, [assignedStudents]);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadAssignedStudents() {
+      try {
+        setStudentsError('');
+        const students = await getCoachAssignedStudents();
+
+        if (!isMounted) return;
+
+        setAssignedStudents(students);
+        setSelectedStudentId((current) => current || students[0]?.id || '');
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setStudentsError('Could not load assigned students from database.');
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingStudents(false);
+        }
+      }
+    }
+
+    void loadAssignedStudents();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const searchedStudents = useMemo(() => {
-    return coachDataService.searchAssignedPlayers(assignedStudents, searchTerm);
+    return searchCoachAssignedStudents(assignedStudents, searchTerm);
   }, [assignedStudents, searchTerm]);
 
   const filteredStudents = useMemo(() => {
@@ -237,6 +267,28 @@ export default function AssignedStudentsPage() {
     setLevelFilter('all');
     setStatusFilter('all');
   };
+
+  if (isLoadingStudents) {
+    return (
+      <main className="rounded-[2rem] border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black">Loading assigned students...</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Please wait while we load students from the database.
+        </p>
+      </main>
+    );
+  }
+
+  if (studentsError) {
+    return (
+      <main className="rounded-[2rem] border border-red-200 bg-card p-8 text-center shadow-sm">
+        <h1 className="text-2xl font-black text-red-600">Unable to load students</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {studentsError}
+        </p>
+      </main>
+    );
+  }
 
   if (!selectedStudent) {
     return (
