@@ -11,7 +11,10 @@ import {
   ArrowRight,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
   Home,
+  LogIn,
+  Trash2,
   Lock,
   Mail,
   ShieldCheck,
@@ -30,6 +33,112 @@ interface RoleOption {
   icon: LucideIcon;
 }
 
+
+const RECENT_ACCOUNTS_KEY = "aspirex_recent_accounts";
+const MAX_RECENT_ACCOUNTS = 10;
+
+interface RecentLoginAccount {
+  id: string;
+  email: string;
+  fullName: string;
+  role: "admin" | "coach" | "parent";
+  avatarUrl?: string | null;
+  password?: string;
+  lastLoginAt: string;
+}
+
+function getRecentAccounts(): RecentLoginAccount[] {
+  try {
+    const raw = localStorage.getItem(RECENT_ACCOUNTS_KEY);
+    if (!raw) return [];
+
+    const parsed = JSON.parse(raw);
+
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.map((account) => ({
+      ...account,
+      password:
+        import.meta.env.DEV && !account.password
+          ? "password"
+          : account.password,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentAccount(account: RecentLoginAccount) {
+  const current = getRecentAccounts();
+  const existing = current.find(
+    (item) => item.id === account.id || item.email === account.email,
+  );
+
+  const nextAccount = {
+    ...account,
+    password: account.password ?? existing?.password,
+  };
+
+  const next = [
+    nextAccount,
+    ...current.filter(
+      (item) => item.id !== account.id && item.email !== account.email,
+    ),
+  ].slice(0, MAX_RECENT_ACCOUNTS);
+
+  localStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(next));
+
+  return next;
+}
+
+function removeRecentAccount(accountId: string) {
+  const next = getRecentAccounts().filter(
+    (item) => item.id !== accountId,
+  );
+
+  localStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(next));
+
+  return next;
+}
+
+function getRecentAccountInitials(name: string, email: string) {
+  const source = name.trim() || email;
+
+  return source
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+}
+
+function formatLastLogin(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return date.toLocaleDateString();
+}
+
+function resolveRecentAvatarUrl(value?: string | null) {
+  if (!value) return "";
+
+  if (
+    value.startsWith("data:") ||
+    value.startsWith("http://") ||
+    value.startsWith("https://")
+  ) {
+    return value;
+  }
+
+  const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api";
+  const origin = String(apiUrl).replace(/\/api\/?$/, "");
+
+  return `${origin}${value.startsWith("/") ? value : `/${value}`}`;
+}
+
+
 export default function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -40,6 +149,10 @@ export default function LoginPage() {
     useState<Exclude<UserRole, "guest" | "accountant">>("admin");
   const [email, setEmail] = useState("admin@aspirex.com");
   const [password, setPassword] = useState("password");
+  const [recentAccounts, setRecentAccounts] = useState<RecentLoginAccount[]>(
+    () => getRecentAccounts(),
+  );
+  const [isRecentOpen, setIsRecentOpen] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [showcase, setShowcase] = useState({
@@ -67,6 +180,94 @@ export default function LoginPage() {
     { value: "parent", icon: Users },
   ];
 
+  const rememberLoggedInAccount = (plainPassword?: string) => {
+    const user = useAuthStore.getState().currentUser;
+    if (!user) return;
+
+    if (user.role !== "admin" && user.role !== "coach" && user.role !== "parent") {
+      return;
+    }
+
+    const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+
+    const nextAccounts = saveRecentAccount({
+      id: user.id,
+      email: user.email,
+      fullName: fullName || user.email,
+      role: user.role,
+      avatarUrl: user.avatarUrl ?? null,
+      password: import.meta.env.DEV && plainPassword ? plainPassword : undefined,
+      lastLoginAt: new Date().toISOString(),
+    });
+
+    setRecentAccounts(nextAccounts);
+  };
+
+  const handleRecentAccountSelect = (account: RecentLoginAccount) => {
+    setEmail(account.email);
+    setSelectedRole(account.role);
+
+    if (import.meta.env.DEV) {
+      setPassword(account.password || "password");
+    }
+
+    setError("");
+  };
+
+  const handleRecentAccountRemove = (accountId: string) => {
+    setRecentAccounts(removeRecentAccount(accountId));
+  };
+
+  const handleRecentAccountQuickLogin = async (account: RecentLoginAccount) => {
+    setEmail(account.email);
+    setSelectedRole(account.role);
+
+    const savedPassword = account.password || "password";
+
+    if (!import.meta.env.DEV || !savedPassword) {
+      setError(
+        t("auth.login.passwordRequired", {
+          defaultValue: "Password is required for this saved account.",
+        }),
+      );
+      return;
+    }
+
+    setPassword(savedPassword);
+    setIsSubmitting(true);
+    setError("");
+
+    try {
+      await loginWithCredentials(account.email, savedPassword);
+      rememberLoggedInAccount(savedPassword);
+
+      const loggedInRole = useAuthStore.getState().role;
+
+      if (loggedInRole === "parent") {
+        navigate("/");
+        return;
+      }
+
+      if (loggedInRole === "admin") {
+        navigate(ROLE_REDIRECT_PATHS.admin);
+        return;
+      }
+
+      if (loggedInRole === "coach") {
+        navigate(ROLE_REDIRECT_PATHS.coach);
+        return;
+      }
+    } catch {
+      setError(
+        t("auth.login.invalidCredentials", {
+          defaultValue: "Invalid email or password.",
+        }),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
@@ -75,6 +276,7 @@ export default function LoginPage() {
     try {
       if (USE_MOCK_API) {
         await loginMock(selectedRole);
+        rememberLoggedInAccount(password);
 
         if (selectedRole === "parent") {
           navigate("/");
@@ -86,6 +288,7 @@ export default function LoginPage() {
       }
 
       await loginWithCredentials(email, password);
+      rememberLoggedInAccount(password);
 
       const loggedInRole = useAuthStore.getState().role;
 
@@ -203,6 +406,160 @@ export default function LoginPage() {
                 <p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground sm:text-base">
                   {t("auth.login.description")}
                 </p>
+              </div>
+
+              <div className="relative z-30 mb-6">
+                <button
+                  type="button"
+                  onClick={() => setIsRecentOpen((current) => !current)}
+                  className={[
+                    "group flex w-full items-center justify-between gap-3 rounded-[1.5rem] border px-4 py-4 text-start shadow-[0_18px_45px_rgba(0,18,155,0.08)] transition",
+                    isRecentOpen
+                      ? "border-brand-blue bg-brand-blue/10 dark:border-brand-yellow/40 dark:bg-brand-yellow/10"
+                      : "border-border bg-background/70 hover:border-brand-yellow hover:bg-brand-yellow/10",
+                  ].join(" ")}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-blue text-white shadow-[0_14px_30px_rgba(0,18,155,0.22)] dark:bg-brand-yellow dark:text-brand-blue">
+                      <Users className="h-5 w-5" />
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="truncate text-base font-black text-brand-blue dark:text-white">
+                          {t("auth.login.recentAccounts", { defaultValue: "Recent Accounts" })}
+                        </h3>
+
+                        {recentAccounts.length > 0 ? (
+                          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-blue px-2 text-xs font-black text-white dark:bg-brand-yellow dark:text-brand-blue">
+                            {recentAccounts.length}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <p className="mt-1 truncate text-xs font-semibold text-muted-foreground">
+                        {t("auth.login.recentAccountsDescription", {
+                          defaultValue: "Saved only on this device. Select an account to fill the email.",
+                        })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={[
+                      "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-brand-blue transition duration-300 dark:text-brand-yellow",
+                      isRecentOpen ? "rotate-180 border-brand-yellow bg-brand-yellow text-brand-blue" : "group-hover:border-brand-yellow",
+                    ].join(" ")}
+                  >
+                    <ChevronDown className="h-5 w-5" />
+                  </span>
+                </button>
+
+                <div
+                  className={[
+                    "absolute inset-x-0 top-[calc(100%+0.75rem)] z-50 origin-top overflow-hidden rounded-[1.75rem] border border-brand-blue/30 bg-card/95 shadow-[0_28px_80px_rgba(0,18,155,0.22)] backdrop-blur-2xl transition-all duration-500 dark:border-brand-yellow/30",
+                    isRecentOpen
+                      ? "translate-y-0 scale-100 opacity-100"
+                      : "pointer-events-none -translate-y-3 scale-95 opacity-0",
+                  ].join(" ")}
+                >
+                  <div className="border-b border-border/70 px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-sm font-black">
+                        {t("auth.login.recentAccounts", { defaultValue: "Recent Accounts" })}
+                      </p>
+
+                      <p className="text-xs font-bold text-muted-foreground">
+                        {t("auth.login.localOnly", { defaultValue: "Stored on this device only" })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="recent-accounts-scroll login-recent-scroll max-h-80 space-y-3 overflow-y-auto p-4">
+                    {recentAccounts.length > 0 ? (
+                      recentAccounts.map((account) => {
+                        const roleLabel = t(`roles.${account.role}`, {
+                          defaultValue:
+                            account.role === "admin"
+                              ? "Admin"
+                              : account.role === "coach"
+                                ? "Coach"
+                                : "Parent",
+                        });
+
+                        return (
+                          <div
+                            key={account.id}
+                            className="group flex items-center gap-3 rounded-2xl border border-border bg-background/70 p-3 transition hover:border-brand-yellow hover:bg-brand-yellow/10"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleRecentAccountSelect(account)}
+                              className="flex min-w-0 flex-1 items-center gap-3 text-start"
+                            >
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-sm font-black text-brand-blue ring-2 ring-brand-yellow/40">
+                                {account.avatarUrl ? (
+                                  <img
+                                    src={resolveRecentAvatarUrl(account.avatarUrl)}
+                                    alt={account.fullName}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  getRecentAccountInitials(account.fullName, account.email)
+                                )}
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="truncate text-sm font-black">
+                                    {account.fullName}
+                                  </p>
+
+                                  <span className="rounded-full bg-brand-yellow/20 px-2.5 py-1 text-[0.68rem] font-black text-brand-blue dark:text-brand-yellow">
+                                    {roleLabel}
+                                  </span>
+                                </div>
+
+                                <p className="mt-1 truncate text-xs font-semibold text-muted-foreground">
+                                  {account.email}
+                                </p>
+
+                                <p className="mt-1 text-[0.68rem] font-bold text-muted-foreground/80">
+                                  {t("auth.login.lastUsed", { defaultValue: "Last used" })}:{" "}
+                                  {formatLastLogin(account.lastLoginAt)}
+                                </p>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRecentAccountQuickLogin(account)}
+                              className="hidden items-center gap-1 rounded-full bg-brand-blue px-3 py-2 text-xs font-black text-white transition hover:-translate-y-0.5 hover:bg-brand-blue-dark dark:bg-brand-yellow dark:text-brand-blue sm:inline-flex"
+                            >
+                              <LogIn className="h-4 w-4" />
+                              {t("auth.login.quickLogin", { defaultValue: "Sign in" })}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRecentAccountRemove(account.id)}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                              aria-label={t("auth.login.remove", { defaultValue: "Remove" })}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="rounded-2xl border border-dashed border-border p-5 text-center text-sm font-semibold text-muted-foreground">
+                        {t("auth.login.noRecentAccounts", {
+                          defaultValue: "No recent accounts on this device yet.",
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-6">
