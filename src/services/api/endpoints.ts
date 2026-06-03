@@ -3,6 +3,13 @@
 const API = '/api';
 
 export const ENDPOINTS = {
+  coachPortal: {
+    students: `${API}/coach/students`,
+    sessions: `${API}/coach/sessions`,
+    sessionDetails: (sessionId: string) => `${API}/coach/sessions/${sessionId}`,
+    attendance: `${API}/coach/attendance`,
+  },
+
   health: `${API}/health`,
   public: {
     academySummary: `${API}/public/academy-summary`,
@@ -13,6 +20,7 @@ export const ENDPOINTS = {
     coaches: `${API}/public/coaches`,
     coachDetails: (coachId: string) => `${API}/public/coaches/${coachId}`,
     locations: `${API}/public/locations`,
+    branches: `${API}/public/branches`,
     pricing: `${API}/public/pricing`,
     offers: `${API}/public/offers`,
     gallery: `${API}/public/gallery`,
@@ -73,6 +81,14 @@ export const ENDPOINTS = {
       list: `${API}/admin/coach-requests`,
       approve: (id: string) => `${API}/admin/coach-requests/${id}/approve`,
       reject: (id: string) => `${API}/admin/coach-requests/${id}/reject`,
+    },
+
+    childRegistrationRequests: {
+      submit: `${API}/parent/child-registration-requests`,
+      options: `${API}/parent/child-registration-requests/options`,
+      list: `${API}/admin/child-registration-requests`,
+      approve: (id: string) => `${API}/admin/child-registration-requests/${id}/approve`,
+      reject: (id: string) => `${API}/admin/child-registration-requests/${id}/reject`,
     },
     branches: {
       list: `${API}/admin/branches`,

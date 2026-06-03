@@ -8,6 +8,7 @@ import { RoleBasedRedirect } from '@/app/router/RoleBasedRedirect';
 import { ROUTE_PATHS } from '@/app/router/route-paths';
 
 import CoachRequestsPage from '@/features/admin/coach-requests/pages/CoachRequestsPage';
+import ChildRegistrationRequestsPage from '@/features/admin/child-registration-requests/pages/ChildRegistrationRequestsPage';
 import AdminDashboardPage from '@/features/admin/pages/AdminDashboardPage';
 import AttendanceDetailsPage from '@/features/admin/pages/AttendanceDetailsPage';
 import AttendanceManagementPage from '@/features/admin/pages/AttendanceManagementPage';
@@ -85,6 +86,7 @@ import TodaySessionsPage from '@/features/coach/pages/TodaySessionsPage';
 
 import AttendanceReportPage from '@/features/parent/pages/AttendanceReportPage';
 import ChildProfilePage from '@/features/parent/pages/ChildProfilePage';
+import EditChildPage from '@/features/parent/pages/EditChildPage';
 import DocumentsPage from '@/features/parent/pages/DocumentsPage';
 import InvoicesPage from '@/features/parent/pages/InvoicesPage';
 import MakeUpRequestPage from '@/features/parent/pages/MakeUpRequestPage';
@@ -165,6 +167,7 @@ export const router = createBrowserRouter([
           { path: ROUTE_PATHS.parent.dashboard, element: <ParentDashboardPage /> },
           { path: ROUTE_PATHS.parent.children, element: <MyChildrenPage /> },
           { path: '/parent/children/:childId', element: <ChildProfilePage /> },
+          { path: '/parent/children/:childId/edit', element: <EditChildPage /> },
           {
             path: '/parent/children/:childId/attendance',
             element: <AttendanceReportPage />,
@@ -279,6 +282,7 @@ export const router = createBrowserRouter([
 
           { path: ROUTE_PATHS.admin.coaches, element: <CoachesManagementPage /> },
           { path: ROUTE_PATHS.admin.coachRequests, element: <CoachRequestsPage /> },
+          { path: ROUTE_PATHS.admin.childRegistrationRequests, element: <ChildRegistrationRequestsPage /> },
           { path: ROUTE_PATHS.admin.coachNew, element: <CoachNewPage /> },
           { path: '/admin/coaches/new', element: <CoachNewPage /> },
           { path: '/admin/coaches/:coachId/edit', element: <CoachEditPage /> },

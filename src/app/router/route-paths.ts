@@ -29,6 +29,7 @@ export const ROUTE_PATHS = {
     dashboard: '/parent',
     children: '/parent/children',
     childProfile: (childId = ':childId') => `/parent/children/${childId}`,
+    childEdit: (childId = ':childId') => `/parent/children/${childId}/edit`,
     childAttendance: (childId = ':childId') =>
       `/parent/children/${childId}/attendance`,
     childProgress: (childId = ':childId') => `/parent/children/${childId}/progress`,
@@ -75,6 +76,7 @@ export const ROUTE_PATHS = {
     parents: '/admin/parents',
     coaches: '/admin/coaches',
     coachRequests: '/admin/coach-requests',
+    childRegistrationRequests: '/admin/child-registration-requests',
     coachNew: '/admin/coaches/new',
     coachDetail: (coachId = ':coachId') => `/admin/coaches/${coachId}`,
     coachEdit: (coachId = ':coachId') => `/admin/coaches/${coachId}/edit`,

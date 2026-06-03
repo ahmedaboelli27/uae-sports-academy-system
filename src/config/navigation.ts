@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+  Baby,
   BarChart3,
   Building2,
   CalendarCheck,
@@ -186,6 +187,13 @@ export const adminNavItems = [
     label: 'Coach Requests',
     path: ROUTE_PATHS.admin.coachRequests,
     icon: ShieldCheck,
+    allowedRoles: ['admin'],
+  },
+  {
+    labelKey: 'nav.childRegistrationRequests',
+    label: 'Child Requests',
+    path: ROUTE_PATHS.admin.childRegistrationRequests,
+    icon: Baby,
     allowedRoles: ['admin'],
   },
   {

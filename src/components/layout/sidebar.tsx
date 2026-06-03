@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '@/app/router/route-paths';
+import { useAuthStore } from '@/features/auth/pages/auth.store';
 import { cn } from '@/lib/utils';
 
 export type SidebarRole = 'admin' | 'accountant' | 'coach' | 'parent';
@@ -63,26 +64,33 @@ function normalizeLabel(label: string) {
     .replace(/^[A-Z]/, (char) => char.toLowerCase());
 }
 
+function resolveAssetUrl(value?: string | null) {
+  if (!value) return '';
+
+  if (
+    value.startsWith('data:') ||
+    value.startsWith('http://') ||
+    value.startsWith('https://')
+  ) {
+    return value;
+  }
+
+  const apiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+  const origin = String(apiUrl).replace(/\/api\/?$/, '');
+
+  return `${origin}${value.startsWith('/') ? value : `/${value}`}`;
+}
+
 function getRoleProfilePath(role?: SidebarRole) {
-  if (role === 'coach') {
-    return '/coach/profile';
-  }
-
-  if (role === 'parent') {
-    return '/parent/profile';
-  }
-
-  if (role === 'admin' || role === 'accountant') {
-    return '/admin/profile';
-  }
+  if (role === 'coach') return '/coach/profile';
+  if (role === 'parent') return '/parent/profile';
+  if (role === 'admin' || role === 'accountant') return '/admin/profile';
 
   return '';
 }
 
 function getSidebarIcon(item: SidebarItem): LucideIcon {
-  if (item.icon) {
-    return item.icon;
-  }
+  if (item.icon) return item.icon;
 
   const path = item.path.toLowerCase();
   const label = normalizeLabel(item.label).toLowerCase();
@@ -90,6 +98,7 @@ function getSidebarIcon(item: SidebarItem): LucideIcon {
   if (path.includes('dashboard') || label.includes('dashboard')) return Gauge;
   if (path.includes('students') || label.includes('student')) return UsersRound;
   if (path.includes('parents') || label.includes('parent')) return UserRound;
+  if (path.includes('coach-requests')) return ShieldCheck;
   if (path.includes('coaches') || label.includes('coach')) return Dumbbell;
   if (path.includes('programs') || label.includes('program')) return Trophy;
   if (path.includes('sports') || label.includes('sport')) return Trophy;
@@ -122,10 +131,33 @@ function getSidebarIcon(item: SidebarItem): LucideIcon {
 
   if (path.includes('messages') || label.includes('message')) return MessageSquare;
   if (path.includes('documents') || label.includes('document')) return FileText;
-  if (path.includes('incident') || label.includes('incident')) return AlertTriangle;
+  if (path.includes('incident')) return AlertTriangle;
   if (path.includes('profile')) return UserRound;
 
   return LayoutGrid;
+}
+
+function getIconTone(index: number, isActive: boolean) {
+  const tones = [
+    'text-yellow-300 bg-yellow-400/15 ring-yellow-300/25',
+    'text-blue-300 bg-blue-500/15 ring-blue-300/25',
+    'text-green-300 bg-green-500/15 ring-green-300/25',
+    'text-purple-300 bg-purple-500/15 ring-purple-300/25',
+    'text-orange-300 bg-orange-500/15 ring-orange-300/25',
+    'text-pink-300 bg-pink-500/15 ring-pink-300/25',
+    'text-cyan-300 bg-cyan-500/15 ring-cyan-300/25',
+    'text-emerald-300 bg-emerald-500/15 ring-emerald-300/25',
+    'text-red-300 bg-red-500/15 ring-red-300/25',
+    'text-amber-300 bg-amber-500/15 ring-amber-300/25',
+    'text-indigo-300 bg-indigo-500/15 ring-indigo-300/25',
+    'text-slate-200 bg-slate-500/15 ring-slate-300/25',
+  ];
+
+  if (isActive) {
+    return 'bg-brand-blue text-white ring-brand-blue/20 shadow-[0_10px_24px_rgba(0,18,155,0.24)]';
+  }
+
+  return tones[index % tones.length];
 }
 
 function getSidebarTranslationKey(item: SidebarItem) {
@@ -134,6 +166,7 @@ function getSidebarTranslationKey(item: SidebarItem) {
   if (path.includes('dashboard')) return 'dashboard';
   if (path.includes('students')) return 'students';
   if (path.includes('parents')) return 'parents';
+  if (path.includes('coach-requests')) return 'coach-requests';
   if (path.includes('coaches')) return 'coaches';
   if (path.includes('programs')) return 'programs';
   if (path.includes('sports')) return 'sports';
@@ -195,10 +228,17 @@ export function Sidebar({
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
 
+  const currentUser = useAuthStore((state) => state.currentUser);
+
+  const displayName = [currentUser?.firstName, currentUser?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  const avatarUrl = resolveAssetUrl(currentUser?.avatarUrl);
+
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
+    if (!isOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -254,13 +294,8 @@ export function Sidebar({
     ];
 
     return nextItems.filter((item) => {
-      if (!item.allowedRoles || item.allowedRoles.length === 0) {
-        return true;
-      }
-
-      if (!currentRole) {
-        return false;
-      }
+      if (!item.allowedRoles || item.allowedRoles.length === 0) return true;
+      if (!currentRole) return false;
 
       return item.allowedRoles.includes(currentRole);
     });
@@ -273,38 +308,70 @@ export function Sidebar({
   const renderSidebarContent = () => {
     return (
       <>
-        <div className="px-4 pb-3 pt-4">
-          <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-brand-blue via-brand-blue-dark to-brand-dark p-5 text-white shadow-[0_24px_70px_rgba(0,18,155,0.26)]">
-            <div className="absolute -end-10 -top-12 h-32 w-32 rounded-full bg-brand-yellow/25 blur-3xl" />
-            <div className="absolute -bottom-12 -start-10 h-32 w-32 rounded-full bg-white/10 blur-3xl" />
-            <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+        <button
+          type="button"
+          onClick={closeSidebar}
+          className="absolute end-4 top-4 z-30 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-white shadow-sm backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-brand-yellow hover:bg-brand-yellow hover:text-brand-blue"
+          aria-label={t('sidebar.closeMenu', {
+            defaultValue: 'Close sidebar menu',
+          })}
+        >
+          <X className="h-6 w-6" />
+        </button>
 
-            <div className="relative flex items-center gap-3">
-              <div className="flex h-13 w-13 items-center justify-center rounded-[1.25rem] bg-brand-yellow text-brand-blue shadow-[0_16px_40px_rgba(255,212,0,0.32)]">
-                <LayoutGrid className="h-6 w-6" />
+        <div className="px-5 pb-5 pt-5">
+          <div className="relative mt-0 overflow-hidden rounded-[1.65rem] border border-brand-yellow/20 bg-gradient-to-br from-[#1238ff] via-brand-blue to-[#06103a] p-4 text-white shadow-[0_22px_65px_rgba(0,18,155,0.36)]">
+            <div className="absolute -end-12 top-6 h-32 w-32 rounded-full border border-white/10" />
+            <div className="absolute -end-16 top-12 h-44 w-44 rounded-full border border-white/10" />
+            <div className="absolute -start-8 -top-10 h-28 w-28 rounded-full bg-brand-yellow/18 blur-3xl" />
+            <div className="absolute -bottom-12 -end-12 h-32 w-32 rounded-full bg-white/10 blur-3xl" />
+
+            <div className="relative flex items-center gap-4">
+              <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand-yellow/55 bg-brand-yellow text-brand-blue shadow-[0_18px_40px_rgba(0,0,0,0.22)]">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <LayoutGrid className="h-6 w-6" />
+                )}
+
+                <span className="absolute bottom-0.5 end-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#1238ff] bg-green-400 shadow-[0_0_12px_rgba(74,222,128,0.8)]" />
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-xs font-black uppercase tracking-[0.22em] text-white/60">
+                <p className="truncate text-[10px] font-black uppercase tracking-[0.24em] text-brand-yellow/80">
                   {title ?? t('sidebar.title')}
                 </p>
 
                 <h2 className="mt-1 truncate text-lg font-black tracking-tight">
-                  {t('sidebar.navigation')}
+                  {displayName || t('sidebar.navigation')}
                 </h2>
 
-                <p className="mt-1 truncate text-xs font-bold text-white/55">
-                  {currentRole
-                    ? t(`sidebar.roles.${currentRole}`)
-                    : t('sidebar.roles.unknown')}
+                <p className="mt-1 truncate text-xs font-bold text-white/70">
+                  {currentUser?.email ??
+                    (currentRole
+                      ? t(`sidebar.roles.${currentRole}`)
+                      : t('sidebar.roles.unknown'))}
                 </p>
               </div>
             </div>
           </div>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-3 pb-6">
-          {sidebarItems.map((item) => {
+        <nav
+          className={cn(
+            'sidebar-scroll flex flex-1 flex-col gap-2 overflow-y-auto px-8 py-2 pb-8',
+            '[scrollbar-width:thin] [scrollbar-color:rgba(255,212,0,0.55)_rgba(255,255,255,0.06)]',
+          )}
+        >
+          <p className="px-1 pb-2 text-xs font-black uppercase tracking-[0.28em] text-muted-foreground">
+            Main Menu
+          </p>
+
+          {sidebarItems.map((item, index) => {
             const Icon = getSidebarIcon(item);
             const label = getItemLabel(item, t);
 
@@ -316,10 +383,10 @@ export function Sidebar({
                 onClick={closeSidebar}
                 className={({ isActive }) =>
                   cn(
-                    'group relative flex items-center gap-3 overflow-hidden rounded-2xl border px-3 py-2.5 text-sm font-black transition-all duration-200',
+                    'group relative flex min-h-[2.7rem] items-center gap-3 overflow-hidden rounded-[1.15rem] border px-3 text-sm font-black transition-all duration-200',
                     isActive
-                      ? 'border-brand-yellow/40 bg-brand-yellow text-brand-blue shadow-[0_16px_34px_rgba(255,212,0,0.24)]'
-                      : 'border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground hover:shadow-sm',
+                      ? 'border-brand-yellow/70 bg-gradient-to-r from-brand-yellow to-yellow-300 text-brand-blue shadow-[0_18px_38px_rgba(255,212,0,0.28)]'
+                      : 'border-white/10 bg-white/[0.045] text-muted-foreground hover:border-brand-yellow/25 hover:bg-white/[0.075] hover:text-foreground hover:shadow-[0_12px_28px_rgba(0,0,0,0.16)]',
                   )
                 }
               >
@@ -331,10 +398,8 @@ export function Sidebar({
 
                     <span
                       className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200',
-                        isActive
-                          ? 'bg-brand-blue text-white shadow-sm'
-                          : 'bg-secondary text-muted-foreground group-hover:bg-brand-blue/10 group-hover:text-brand-blue dark:group-hover:text-brand-yellow',
+                        'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 transition-all duration-200',
+                        getIconTone(index, isActive),
                       )}
                     >
                       <Icon className="h-5 w-5" />
@@ -360,7 +425,7 @@ export function Sidebar({
                         'h-4 w-4 shrink-0 transition-all rtl:rotate-180',
                         isActive
                           ? 'translate-x-0 opacity-100 rtl:translate-x-0'
-                          : 'opacity-0 group-hover:translate-x-0.5 group-hover:opacity-100 rtl:group-hover:-translate-x-0.5',
+                          : 'opacity-55 group-hover:translate-x-0.5 group-hover:opacity-100 rtl:group-hover:-translate-x-0.5',
                       )}
                     />
                   </>
@@ -369,30 +434,6 @@ export function Sidebar({
             );
           })}
         </nav>
-
-        <div className="border-t border-border/70 p-4">
-          <div className="relative overflow-hidden rounded-[1.5rem] border border-border bg-card px-4 py-3 shadow-sm">
-            <div className="absolute end-0 top-0 h-16 w-16 rounded-full bg-brand-yellow/10 blur-2xl" />
-
-            <div className="relative flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-blue/10 text-brand-blue dark:bg-brand-yellow/10 dark:text-brand-yellow">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-muted-foreground">
-                  {t('sidebar.footer.label')}
-                </p>
-
-                <p className="mt-0.5 truncate text-sm font-black text-brand-blue dark:text-brand-yellow">
-                  {currentRole
-                    ? t(`sidebar.roles.${currentRole}`)
-                    : t('sidebar.roles.unknown')}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
       </>
     );
   };
@@ -408,18 +449,17 @@ export function Sidebar({
           })}
           aria-expanded={false}
           className={cn(
-            'group fixed left-0 top-1/2 z-[140] flex -translate-y-1/2 items-center gap-2 rounded-e-[1.75rem] border-y border-e border-brand-yellow/35 bg-gradient-to-br from-brand-blue via-brand-blue-dark to-brand-dark px-3 py-4 text-white shadow-[0_22px_55px_rgba(0,18,155,0.34)] outline-none transition-all duration-300',
-            'hover:translate-x-1 hover:shadow-[0_30px_75px_rgba(0,18,155,0.42)] focus-visible:ring-4 focus-visible:ring-brand-yellow/35',
-            'dark:from-brand-yellow dark:via-yellow-300 dark:to-brand-yellow dark:text-brand-blue',
+            'group fixed left-4 top-1/2 z-[140] flex -translate-y-1/2 items-center gap-3 rounded-[1.35rem] border border-brand-yellow/35 bg-brand-dark/92 px-2.5 py-2.5 text-white shadow-[0_22px_55px_rgba(0,18,155,0.32)] outline-none backdrop-blur-xl transition-all duration-300',
+            'hover:left-5 hover:border-brand-yellow/70 hover:bg-brand-blue hover:shadow-[0_28px_70px_rgba(0,18,155,0.42)] focus-visible:ring-4 focus-visible:ring-brand-yellow/35',
           )}
         >
-          <span className="absolute -right-1 top-3 h-2.5 w-2.5 rounded-full bg-brand-yellow shadow-[0_0_18px_rgba(255,212,0,0.95)] group-hover:animate-ping dark:bg-brand-blue" />
+          <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-brand-yellow shadow-[0_0_18px_rgba(255,212,0,0.95)] group-hover:animate-ping" />
 
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 transition group-hover:rotate-6 group-hover:scale-105 dark:bg-brand-blue/10 dark:ring-brand-blue/20">
-            <Menu className="h-6 w-6" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-yellow text-brand-blue shadow-[0_12px_28px_rgba(255,212,0,0.25)] transition group-hover:rotate-6 group-hover:scale-105">
+            <Menu className="h-5 w-5" />
           </span>
 
-          <span className="hidden text-xs font-black uppercase tracking-[0.18em] sm:inline">
+          <span className="hidden pe-2 text-xs font-black uppercase tracking-[0.2em] text-brand-yellow sm:inline">
             Menu
           </span>
         </button>
@@ -443,45 +483,12 @@ export function Sidebar({
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-[130] flex w-[88vw] max-w-[22.5rem] flex-col border-r border-white/10 bg-background/95 shadow-[0_35px_100px_rgba(15,23,42,0.34)] backdrop-blur-2xl transition-transform duration-300 ease-out',
+          'fixed inset-y-0 left-0 z-[130] flex w-[92vw] max-w-[25rem] flex-col border-r border-white/10 bg-background/95 shadow-[0_35px_100px_rgba(15,23,42,0.34)] backdrop-blur-2xl transition-transform duration-300 ease-out',
           'dark:bg-brand-dark/95',
           isOpen ? 'translate-x-0' : '-translate-x-full',
           className,
         )}
       >
-        <div className="relative overflow-hidden border-b border-border/70 px-4 py-4">
-          <div className="absolute inset-0 bg-gradient-to-r from-brand-blue/[0.08] via-transparent to-brand-yellow/10 dark:from-white/[0.04]" />
-
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-blue text-white shadow-[0_14px_30px_rgba(0,18,155,0.22)] dark:bg-brand-yellow dark:text-brand-blue">
-                <LayoutGrid className="h-5 w-5" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-muted-foreground">
-                  {title ?? t('sidebar.title')}
-                </p>
-
-                <p className="truncate text-sm font-black text-brand-blue dark:text-brand-yellow">
-                  {t('sidebar.navigation')}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={closeSidebar}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-border bg-card text-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-brand-yellow hover:bg-brand-yellow hover:text-brand-blue"
-              aria-label={t('sidebar.closeMenu', {
-                defaultValue: 'Close sidebar menu',
-              })}
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-
         {renderSidebarContent()}
       </aside>
     </>
