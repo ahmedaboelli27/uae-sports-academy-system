@@ -57,9 +57,30 @@ export async function getAttendanceById(id: string) {
 }
 
 export async function createAttendance(input: CreateInput) {
+  const existingRecord = await prisma.attendanceRecord.findFirst({
+    where: {
+      sessionId: input.sessionId,
+      studentId: input.studentId,
+      deletedAt: null,
+    },
+  });
+
+  if (existingRecord) {
+    return prisma.attendanceRecord.update({
+      where: { id: existingRecord.id },
+      data: {
+        status: input.status,
+        recordedAt: input.recordedAt ? new Date(input.recordedAt) : new Date(),
+        recordedByUserId: input.recordedByUserId ?? null,
+        notes: input.notes ?? null,
+      },
+      include: { session: true, student: true },
+    });
+  }
+
   return prisma.attendanceRecord.create({
     data: {
-      id: `att-${Date.now()}`,
+      id: `att-${Date.now()}-${input.studentId}`,
       sessionId: input.sessionId,
       studentId: input.studentId,
       status: input.status,
