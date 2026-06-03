@@ -1,3 +1,6 @@
+import { ENDPOINTS } from '@/services/api/endpoints';
+import { deleteJson, getJson, patchJson, postJson } from '@/services/api/http';
+
 import type {
     CreateScheduleSessionRequestDto,
     DeleteScheduleSessionResponseDto,
@@ -6,461 +9,22 @@ import type {
     ScheduleListItemDto,
     ScheduleListResponseDto,
     ScheduleSummaryDto,
+    ScheduleAttendanceStatus,
+    ScheduleDayOfWeek,
+    ScheduleSessionStatus,
+    ScheduleSportType,
     UpdateScheduleSessionRequestDto,
 } from '../types/schedule.dto';
 
-function mockDelay(ms = 350): Promise<void> {
-    return new Promise((resolve) => {
-        window.setTimeout(resolve, ms);
-    });
-}
 
-let scheduleMockData: ScheduleDetailsDto[] = [
-    {
-        id: 'session-001',
-        sessionCode: 'SES-1001',
-        title: 'Football Academy - Kids Group A',
 
-        sessionType: 'regular_training',
-        status: 'scheduled',
-        attendanceStatus: 'not_taken',
 
-        sportType: 'football',
 
-        date: '2026-05-25',
-        dayOfWeek: 'monday',
-        startTime: '17:00',
-        endTime: '18:30',
-        durationMinutes: 90,
 
-        branchId: 'branch-dubai',
-        branchName: 'Dubai Branch',
-
-        programId: 'program-001',
-        programName: 'Football Academy',
-
-        coachId: 'coach-001',
-        coachName: 'Ahmed Al Mansoori',
-
-        facilityId: 'facility-dubai-001',
-        facilityName: 'Main Football Pitch',
-
-        studentsCount: 18,
-        capacity: 24,
-
-        createdAt: '2026-05-20T08:00:00.000Z',
-        updatedAt: '2026-05-24T08:00:00.000Z',
-
-        description:
-            'Regular football training session focused on ball control, passing, and teamwork for the kids group.',
-
-        branch: {
-            id: 'branch-dubai',
-            name: 'Dubai Branch',
-            city: 'Dubai',
-            area: 'Nad Al Sheba',
-        },
-
-        program: {
-            id: 'program-001',
-            programCode: 'PRO-1001',
-            name: 'Football Academy',
-            sportType: 'football',
-        },
-
-        coach: {
-            id: 'coach-001',
-            coachCode: 'COA-1001',
-            fullName: 'Ahmed Al Mansoori',
-            sportSpecialty: 'football',
-        },
-
-        facility: {
-            id: 'facility-dubai-001',
-            name: 'Main Football Pitch',
-            type: 'football_pitch',
-            capacity: 60,
-        },
-
-        students: [
-            {
-                id: 'student-001',
-                studentCode: 'STU-1001',
-                fullName: 'Mohammed Khaled',
-                age: 9,
-                attendanceStatus: 'not_marked',
-            },
-            {
-                id: 'student-002',
-                studentCode: 'STU-1002',
-                fullName: 'Omar Ahmed',
-                age: 10,
-                attendanceStatus: 'not_marked',
-            },
-            {
-                id: 'student-003',
-                studentCode: 'STU-1003',
-                fullName: 'Yousef Ali',
-                age: 8,
-                attendanceStatus: 'not_marked',
-            },
-        ],
-
-        notes: 'Prepare cones, balls, and hydration station before the session.',
-        cancellationReason: null,
-        postponementReason: null,
-    },
-    {
-        id: 'session-002',
-        sessionCode: 'SES-1002',
-        title: 'Swimming Program - Beginner Level',
-
-        sessionType: 'regular_training',
-        status: 'scheduled',
-        attendanceStatus: 'partially_taken',
-
-        sportType: 'swimming',
-
-        date: '2026-05-26',
-        dayOfWeek: 'tuesday',
-        startTime: '16:00',
-        endTime: '17:00',
-        durationMinutes: 60,
-
-        branchId: 'branch-abudhabi',
-        branchName: 'Abu Dhabi Branch',
-
-        programId: 'program-002',
-        programName: 'Swimming Program',
-
-        coachId: 'coach-002',
-        coachName: 'Sara Khaled',
-
-        facilityId: 'facility-abudhabi-001',
-        facilityName: 'Indoor Pool',
-
-        studentsCount: 12,
-        capacity: 16,
-
-        createdAt: '2026-05-21T08:00:00.000Z',
-        updatedAt: '2026-05-24T08:00:00.000Z',
-
-        description:
-            'Swimming session focused on water confidence, breathing, floating, and basic movement control.',
-
-        branch: {
-            id: 'branch-abudhabi',
-            name: 'Abu Dhabi Branch',
-            city: 'Abu Dhabi',
-            area: 'Khalifa City',
-        },
-
-        program: {
-            id: 'program-002',
-            programCode: 'PRO-1002',
-            name: 'Swimming Program',
-            sportType: 'swimming',
-        },
-
-        coach: {
-            id: 'coach-002',
-            coachCode: 'COA-1002',
-            fullName: 'Sara Khaled',
-            sportSpecialty: 'swimming',
-        },
-
-        facility: {
-            id: 'facility-abudhabi-001',
-            name: 'Indoor Pool',
-            type: 'swimming_pool',
-            capacity: 45,
-        },
-
-        students: [
-            {
-                id: 'student-004',
-                studentCode: 'STU-1004',
-                fullName: 'Layan Omar',
-                age: 7,
-                attendanceStatus: 'present',
-            },
-            {
-                id: 'student-005',
-                studentCode: 'STU-1005',
-                fullName: 'Mariam Hassan',
-                age: 8,
-                attendanceStatus: 'not_marked',
-            },
-        ],
-
-        notes: 'Check swimming caps and goggles before entry.',
-        cancellationReason: null,
-        postponementReason: null,
-    },
-    {
-        id: 'session-003',
-        sessionCode: 'SES-1003',
-        title: 'Basketball Training - Juniors',
-
-        sessionType: 'assessment',
-        status: 'completed',
-        attendanceStatus: 'completed',
-
-        sportType: 'basketball',
-
-        date: '2026-05-22',
-        dayOfWeek: 'friday',
-        startTime: '18:00',
-        endTime: '19:30',
-        durationMinutes: 90,
-
-        branchId: 'branch-sharjah',
-        branchName: 'Sharjah Branch',
-
-        programId: 'program-003',
-        programName: 'Basketball Training',
-
-        coachId: 'coach-003',
-        coachName: 'Omar Hassan',
-
-        facilityId: 'facility-sharjah-001',
-        facilityName: 'Indoor Court',
-
-        studentsCount: 15,
-        capacity: 20,
-
-        createdAt: '2026-05-18T08:00:00.000Z',
-        updatedAt: '2026-05-22T20:00:00.000Z',
-
-        description:
-            'Assessment session for shooting, dribbling, movement, teamwork, and defensive awareness.',
-
-        branch: {
-            id: 'branch-sharjah',
-            name: 'Sharjah Branch',
-            city: 'Sharjah',
-            area: 'University City',
-        },
-
-        program: {
-            id: 'program-003',
-            programCode: 'PRO-1003',
-            name: 'Basketball Training',
-            sportType: 'basketball',
-        },
-
-        coach: {
-            id: 'coach-003',
-            coachCode: 'COA-1003',
-            fullName: 'Omar Hassan',
-            sportSpecialty: 'basketball',
-        },
-
-        facility: {
-            id: 'facility-sharjah-001',
-            name: 'Indoor Court',
-            type: 'indoor_court',
-            capacity: 40,
-        },
-
-        students: [
-            {
-                id: 'student-006',
-                studentCode: 'STU-1006',
-                fullName: 'Hamad Saeed',
-                age: 12,
-                attendanceStatus: 'present',
-            },
-            {
-                id: 'student-007',
-                studentCode: 'STU-1007',
-                fullName: 'Ali Nasser',
-                age: 13,
-                attendanceStatus: 'late',
-            },
-            {
-                id: 'student-008',
-                studentCode: 'STU-1008',
-                fullName: 'Fahad Salem',
-                age: 11,
-                attendanceStatus: 'absent',
-            },
-        ],
-
-        notes: 'Assessment completed and progress notes should be reviewed.',
-        cancellationReason: null,
-        postponementReason: null,
-    },
-    {
-        id: 'session-004',
-        sessionCode: 'SES-1004',
-        title: 'Multi-Sport Trial Session',
-
-        sessionType: 'trial_session',
-        status: 'postponed',
-        attendanceStatus: 'not_taken',
-
-        sportType: 'multi_sport',
-
-        date: '2026-05-27',
-        dayOfWeek: 'wednesday',
-        startTime: '15:00',
-        endTime: '16:00',
-        durationMinutes: 60,
-
-        branchId: 'branch-dubai',
-        branchName: 'Dubai Branch',
-
-        programId: 'program-004',
-        programName: 'Multi-Sport Program',
-
-        coachId: 'coach-004',
-        coachName: 'Fatima Al Nuaimi',
-
-        facilityId: 'facility-dubai-002',
-        facilityName: 'Kids Training Zone',
-
-        studentsCount: 8,
-        capacity: 12,
-
-        createdAt: '2026-05-19T08:00:00.000Z',
-        updatedAt: '2026-05-24T18:00:00.000Z',
-
-        description:
-            'Trial session for new children to explore movement, coordination, balance, and basic sport skills.',
-
-        branch: {
-            id: 'branch-dubai',
-            name: 'Dubai Branch',
-            city: 'Dubai',
-            area: 'Nad Al Sheba',
-        },
-
-        program: {
-            id: 'program-004',
-            programCode: 'PRO-1004',
-            name: 'Multi-Sport Program',
-            sportType: 'multi_sport',
-        },
-
-        coach: {
-            id: 'coach-004',
-            coachCode: 'COA-1004',
-            fullName: 'Fatima Al Nuaimi',
-            sportSpecialty: 'multi_sport',
-        },
-
-        facility: {
-            id: 'facility-dubai-002',
-            name: 'Kids Training Zone',
-            type: 'kids_zone',
-            capacity: 25,
-        },
-
-        students: [],
-
-        notes: 'Parents should be notified of the new session time.',
-        cancellationReason: null,
-        postponementReason: 'Coach availability changed.',
-    },
-];
-
-function toListItem(session: ScheduleDetailsDto): ScheduleListItemDto {
-    return {
-        id: session.id,
-
-        sessionCode: session.sessionCode,
-        title: session.title,
-
-        sessionType: session.sessionType,
-        status: session.status,
-        attendanceStatus: session.attendanceStatus,
-
-        sportType: session.sportType,
-
-        date: session.date,
-        dayOfWeek: session.dayOfWeek,
-        startTime: session.startTime,
-        endTime: session.endTime,
-        durationMinutes: session.durationMinutes,
-
-        branchId: session.branchId,
-        branchName: session.branchName,
-
-        programId: session.programId,
-        programName: session.programName,
-
-        coachId: session.coachId,
-        coachName: session.coachName,
-
-        facilityId: session.facilityId,
-        facilityName: session.facilityName,
-
-        studentsCount: session.studentsCount,
-        capacity: session.capacity,
-
-        createdAt: session.createdAt,
-        updatedAt: session.updatedAt,
-    };
-}
-
-function getTodayDate() {
-    return new Date().toISOString().slice(0, 10);
-}
-
-function getScheduleSummary(sessions: ScheduleDetailsDto[]): ScheduleSummaryDto {
-    const totalSessions = sessions.length;
-    const today = getTodayDate();
-
-    const totalCapacityUsage = sessions.reduce((total, session) => {
-        if (session.capacity <= 0) return total;
-
-        return total + (session.studentsCount / session.capacity) * 100;
-    }, 0);
-
-    return {
-        totalSessions,
-
-        scheduledSessions: sessions.filter((session) => session.status === 'scheduled')
-            .length,
-
-        completedSessions: sessions.filter((session) => session.status === 'completed')
-            .length,
-
-        cancelledSessions: sessions.filter((session) => session.status === 'cancelled')
-            .length,
-
-        postponedSessions: sessions.filter((session) => session.status === 'postponed')
-            .length,
-
-        todaySessions: sessions.filter((session) => session.date === today).length,
-
-        upcomingSessions: sessions.filter(
-            (session) => session.date >= today && session.status === 'scheduled',
-        ).length,
-
-        totalStudentsScheduled: sessions.reduce(
-            (total, session) => total + session.studentsCount,
-            0,
-        ),
-
-        averageCapacityUsage:
-            totalSessions > 0 ? Number((totalCapacityUsage / totalSessions).toFixed(1)) : 0,
-
-        attendanceCompletedSessions: sessions.filter(
-            (session) => session.attendanceStatus === 'completed',
-        ).length,
-
-        attendancePendingSessions: sessions.filter(
-            (session) => session.attendanceStatus !== 'completed',
-        ).length,
-    };
-}
-
-function filterScheduleSessions(
-    sessions: ScheduleDetailsDto[],
+function filterScheduleSessions<T extends ScheduleListItemDto & { description?: string | null }>(
+    sessions: T[],
     filters?: ScheduleFiltersDto,
-): ScheduleDetailsDto[] {
+): T[] {
     if (!filters) return sessions;
 
     return sessions.filter((session) => {
@@ -531,254 +95,447 @@ function filterScheduleSessions(
     });
 }
 
-function createId(prefix: string) {
-    return `${prefix}-${Date.now()}`;
+
+
+
+
+
+
+
+interface BackendPaginatedResponse<T> {
+    data?: T[];
+    items?: T[];
+    meta?: unknown;
 }
 
-function createSessionCode() {
-    const nextNumber = scheduleMockData.length + 1001;
-    return `SES-${nextNumber}`;
+interface BackendSuccess<T> {
+    success?: boolean;
+    data?: T;
+    message?: string;
 }
 
-function createBranchSummary(payload: CreateScheduleSessionRequestDto) {
+interface BackendScheduleSession {
+    id: string;
+    branchId: string;
+    programId: string;
+    coachId: string;
+    startAt: string;
+    endAt: string;
+    capacity: number;
+    status: string;
+    notes?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    branchName?: string;
+    programName?: string;
+    coachName?: string;
+    studentsCount?: number;
+    sportType?: string;
+    level?: string;
+    branch?: {
+        id: string;
+        name?: string | null;
+        city?: string | null;
+        area?: string | null;
+    } | null;
+    program?: {
+        id: string;
+        name?: string | null;
+        programCode?: string | null;
+        sportType?: string | null;
+    } | null;
+    coach?: {
+        id: string;
+        coachCode?: string | null;
+        user?: {
+            firstName?: string | null;
+            lastName?: string | null;
+        } | null;
+    } | null;
+    attendanceRecords?: Array<{
+        id: string;
+        studentId: string;
+        status?: string | null;
+        student?: {
+            id: string;
+            studentCode?: string | null;
+            firstName?: string | null;
+            lastName?: string | null;
+            dateOfBirth?: string | null;
+        } | null;
+    }>;
+}
+
+function unwrapBackend<T>(response: BackendSuccess<T> | T): T {
+    if (
+        typeof response === 'object' &&
+        response !== null &&
+        'data' in response &&
+        (response as BackendSuccess<T>).data !== undefined
+    ) {
+        return (response as BackendSuccess<T>).data as T;
+    }
+
+    return response as T;
+}
+
+function extractBackendItems<T>(response: BackendPaginatedResponse<T> | T[]) {
+    if (Array.isArray(response)) return response;
+    return response.items ?? response.data ?? [];
+}
+
+function normalizeBackendStatus(status?: string | null): ScheduleSessionStatus {
+    const value = String(status ?? '').toLowerCase();
+
+    if (value === 'in_progress') return 'in_progress' as ScheduleSessionStatus;
+    if (value === 'completed') return 'completed';
+    if (value === 'cancelled') return 'cancelled';
+    if (value === 'postponed') return 'postponed';
+
+    return 'scheduled';
+}
+
+function normalizeBackendSportType(value?: string | null): ScheduleSportType {
+    const normalized = String(value ?? 'other').toLowerCase();
+
+    if (normalized === 'football') return 'football';
+    if (normalized === 'swimming') return 'swimming';
+    if (normalized === 'basketball') return 'basketball';
+    if (normalized === 'fitness') return 'fitness';
+    if (normalized === 'martial_arts') return 'martial_arts';
+    if (normalized === 'tennis') return 'tennis';
+    if (normalized === 'multi_sport') return 'multi_sport';
+
+    return 'other';
+}
+
+function toDateInput(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toISOString().slice(0, 10);
+}
+
+function toTimeInput(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toTimeString().slice(0, 5);
+}
+
+function getDayOfWeek(value: string): ScheduleDayOfWeek {
+    const date = new Date(value);
+    const days: ScheduleDayOfWeek[] = [
+        'sunday',
+        'monday',
+        'tuesday',
+        'wednesday',
+        'thursday',
+        'friday',
+        'saturday',
+    ];
+
+    if (Number.isNaN(date.getTime())) return 'monday';
+
+    return days[date.getDay()];
+}
+
+function getDurationMinutes(startAt: string, endAt: string) {
+    const start = new Date(startAt);
+    const end = new Date(endAt);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
+
+    return Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
+}
+
+function getCoachFullName(session: BackendScheduleSession) {
+    const user = session.coach?.user;
+    return (
+        session.coachName ||
+        `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() ||
+        'Unassigned Coach'
+    );
+}
+
+function toScheduleDetails(session: BackendScheduleSession): ScheduleDetailsDto {
+    const sportType = normalizeBackendSportType(
+        session.sportType ?? session.program?.sportType,
+    );
+
+    const date = toDateInput(session.startAt);
+    const startTime = toTimeInput(session.startAt);
+    const endTime = toTimeInput(session.endAt);
+    const studentsCount = session.studentsCount ?? 0;
+
+    const attendanceRecords = session.attendanceRecords ?? [];
+    const attendanceStatus: ScheduleAttendanceStatus =
+        attendanceRecords.length === 0
+            ? 'not_taken'
+            : attendanceRecords.length >= studentsCount && studentsCount > 0
+              ? 'completed'
+              : 'partially_taken';
+
+    const branchName =
+        session.branchName || session.branch?.name || 'Unknown Branch';
+    const programName =
+        session.programName || session.program?.name || 'Training Session';
+    const coachName = getCoachFullName(session);
+
     return {
-        id: payload.branchId,
-        name: payload.branchName,
-        city: payload.branchName,
-        area: payload.branchName,
+        id: session.id,
+        sessionCode: session.id,
+        title: programName,
+
+        sessionType: 'regular_training',
+        status: normalizeBackendStatus(session.status),
+        attendanceStatus,
+
+        sportType,
+
+        date,
+        dayOfWeek: getDayOfWeek(session.startAt),
+        startTime,
+        endTime,
+        durationMinutes: getDurationMinutes(session.startAt, session.endAt),
+
+        branchId: session.branchId,
+        branchName,
+
+        programId: session.programId,
+        programName,
+
+        coachId: session.coachId,
+        coachName,
+
+        facilityId: session.branchId,
+        facilityName: branchName,
+
+        studentsCount,
+        capacity: session.capacity,
+
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+
+        description: session.notes ?? null,
+
+        branch: {
+            id: session.branchId,
+            name: branchName,
+            city: session.branch?.city ?? branchName,
+            area: session.branch?.area ?? branchName,
+        },
+
+        program: {
+            id: session.programId,
+            programCode: session.program?.programCode ?? session.programId,
+            name: programName,
+            sportType,
+        },
+
+        coach: {
+            id: session.coachId,
+            coachCode: session.coach?.coachCode ?? session.coachId,
+            fullName: coachName,
+            sportSpecialty: sportType,
+        },
+
+        facility: {
+            id: session.branchId,
+            name: branchName,
+            type: 'other',
+            capacity: session.capacity,
+        },
+
+        students: attendanceRecords
+            .filter((record) => record.student)
+            .map((record) => {
+                const student = record.student!;
+
+                return {
+                    id: student.id,
+                    studentCode: student.studentCode ?? student.id,
+                    fullName:
+                        `${student.firstName ?? ''} ${student.lastName ?? ''}`.trim() ||
+                        student.id,
+                    age: 0,
+                    attendanceStatus:
+                        String(record.status ?? '').toLowerCase() === 'present'
+                            ? 'present'
+                            : String(record.status ?? '').toLowerCase() === 'absent'
+                              ? 'absent'
+                              : String(record.status ?? '').toLowerCase() === 'late'
+                                ? 'late'
+                                : String(record.status ?? '').toLowerCase() === 'excused'
+                                  ? 'excused'
+                                  : 'not_marked',
+                };
+            }),
+
+        notes: session.notes ?? null,
+        cancellationReason: null,
+        postponementReason: null,
     };
 }
 
-function createProgramSummary(payload: CreateScheduleSessionRequestDto) {
+function toApiListItem(session: BackendScheduleSession): ScheduleListItemDto {
+    const details = toScheduleDetails(session);
+    const {
+        description,
+        branch,
+        program,
+        coach,
+        facility,
+        students,
+        notes,
+        cancellationReason,
+        postponementReason,
+        ...listItem
+    } = details;
+
+    return listItem;
+}
+
+function getApiSummary(sessions: ScheduleListItemDto[]): ScheduleSummaryDto {
+    const today = new Date().toISOString().slice(0, 10);
+    const upcomingSessions = sessions.filter((session) => session.date >= today).length;
+
+    const attendanceCompletedSessions = sessions.filter(
+        (session) => session.attendanceStatus === 'completed',
+    ).length;
+
+    const attendancePendingSessions = sessions.filter(
+        (session) => session.attendanceStatus !== 'completed',
+    ).length;
+
     return {
-        id: payload.programId,
-        programCode: payload.programId.toUpperCase(),
-        name: payload.programName,
-        sportType: payload.sportType,
+        totalSessions: sessions.length,
+        scheduledSessions: sessions.filter((session) => session.status === 'scheduled').length,
+        completedSessions: sessions.filter((session) => session.status === 'completed').length,
+        cancelledSessions: sessions.filter((session) => session.status === 'cancelled').length,
+        postponedSessions: sessions.filter((session) => session.status === 'postponed').length,
+        todaySessions: sessions.filter((session) => session.date === today).length,
+        upcomingSessions,
+        totalStudentsScheduled: sessions.reduce(
+            (total, session) => total + session.studentsCount,
+            0,
+        ),
+        averageCapacityUsage: sessions.length
+            ? Math.round(
+                  sessions.reduce(
+                      (total, session) =>
+                          total +
+                          (session.capacity
+                              ? Math.round(
+                                    (session.studentsCount / session.capacity) * 100,
+                                )
+                              : 0),
+                      0,
+                  ) / sessions.length,
+              )
+            : 0,
+        attendanceCompletedSessions,
+        attendancePendingSessions,
     };
 }
 
-function createCoachSummary(payload: CreateScheduleSessionRequestDto) {
+function toBackendPayload(payload: CreateScheduleSessionRequestDto | UpdateScheduleSessionRequestDto) {
+    const date = payload.date;
+    const startTime = payload.startTime;
+    const endTime = payload.endTime;
+
     return {
-        id: payload.coachId,
-        coachCode: payload.coachId.toUpperCase(),
-        fullName: payload.coachName,
-        sportSpecialty: payload.sportType,
+        ...(payload.branchId !== undefined ? { branchId: payload.branchId } : {}),
+        ...(payload.programId !== undefined ? { programId: payload.programId } : {}),
+        ...(payload.coachId !== undefined ? { coachId: payload.coachId } : {}),
+        ...(date && startTime ? { startAt: `${date}T${startTime}:00` } : {}),
+        ...(date && endTime ? { endAt: `${date}T${endTime}:00` } : {}),
+        ...(payload.capacity !== undefined ? { capacity: Number(payload.capacity) } : {}),
+        ...(payload.status !== undefined
+            ? { status: String(payload.status).toUpperCase() }
+            : {}),
+        ...(payload.notes !== undefined || payload.description !== undefined
+            ? { notes: payload.notes ?? payload.description ?? null }
+            : {}),
     };
 }
 
-function createFacilitySummary(payload: CreateScheduleSessionRequestDto) {
-    return {
-        id: payload.facilityId,
-        name: payload.facilityName,
-        type: 'other' as const,
-        capacity: payload.capacity,
-    };
-}
 
 export async function getScheduleList(
     filters?: ScheduleFiltersDto,
 ): Promise<ScheduleListResponseDto> {
-    await mockDelay();
+    const query = new URLSearchParams();
 
-    const filteredSessions = filterScheduleSessions(scheduleMockData, filters);
+    if (filters?.branchId && filters.branchId !== 'all') {
+        query.set('branchId', filters.branchId);
+    }
+
+    if (filters?.programId && filters.programId !== 'all') {
+        query.set('programId', filters.programId);
+    }
+
+    if (filters?.dateFrom) {
+        query.set('dateFrom', filters.dateFrom);
+    }
+
+    if (filters?.dateTo) {
+        query.set('dateTo', filters.dateTo);
+    }
+
+    const response = await getJson<
+        BackendPaginatedResponse<BackendScheduleSession> |
+        BackendScheduleSession[] |
+        BackendSuccess<BackendPaginatedResponse<BackendScheduleSession>>
+    >(`${ENDPOINTS.admin.schedule.list}${query.toString() ? `?${query}` : ''}`);
+
+    const unwrapped = unwrapBackend(response);
+    const sessions = extractBackendItems(unwrapped).map(toApiListItem);
+
+    const filteredSessions = filterScheduleSessions(sessions, filters);
 
     return {
-        summary: getScheduleSummary(scheduleMockData),
-        sessions: filteredSessions.map(toListItem),
+        summary: getApiSummary(sessions),
+        sessions: filteredSessions,
     };
 }
 
 export async function getScheduleSessionById(
     sessionId: string,
 ): Promise<ScheduleDetailsDto | null> {
-    await mockDelay();
+    const response = await getJson<
+        BackendSuccess<BackendScheduleSession> | BackendScheduleSession
+    >(ENDPOINTS.admin.schedule.detail(sessionId));
 
-    return scheduleMockData.find((session) => session.id === sessionId) ?? null;
+    return toScheduleDetails(unwrapBackend(response));
 }
 
 export async function createScheduleSession(
     payload: CreateScheduleSessionRequestDto,
 ): Promise<ScheduleDetailsDto> {
-    await mockDelay();
+    const response = await postJson<
+        BackendSuccess<BackendScheduleSession> | BackendScheduleSession,
+        ReturnType<typeof toBackendPayload>
+    >(ENDPOINTS.admin.schedule.list, toBackendPayload(payload));
 
-    const now = new Date().toISOString();
-
-    const newSession: ScheduleDetailsDto = {
-        id: createId('session'),
-
-        sessionCode: createSessionCode(),
-        title: payload.title,
-
-        sessionType: payload.sessionType,
-        status: payload.status ?? 'scheduled',
-        attendanceStatus: payload.attendanceStatus ?? 'not_taken',
-
-        sportType: payload.sportType,
-
-        date: payload.date,
-        dayOfWeek: payload.dayOfWeek,
-        startTime: payload.startTime,
-        endTime: payload.endTime,
-        durationMinutes: payload.durationMinutes,
-
-        branchId: payload.branchId,
-        branchName: payload.branchName,
-
-        programId: payload.programId,
-        programName: payload.programName,
-
-        coachId: payload.coachId,
-        coachName: payload.coachName,
-
-        facilityId: payload.facilityId,
-        facilityName: payload.facilityName,
-
-        studentsCount: payload.studentsCount ?? 0,
-        capacity: payload.capacity,
-
-        createdAt: now,
-        updatedAt: now,
-
-        description: payload.description ?? null,
-
-        branch: createBranchSummary(payload),
-        program: createProgramSummary(payload),
-        coach: createCoachSummary(payload),
-        facility: createFacilitySummary(payload),
-
-        students: [],
-
-        notes: payload.notes ?? null,
-        cancellationReason: null,
-        postponementReason: null,
-    };
-
-    scheduleMockData = [newSession, ...scheduleMockData];
-
-    return newSession;
+    return toScheduleDetails(unwrapBackend(response));
 }
 
 export async function updateScheduleSession(
     sessionId: string,
     payload: UpdateScheduleSessionRequestDto,
 ): Promise<ScheduleDetailsDto | null> {
-    await mockDelay();
+    const response = await patchJson<
+        BackendSuccess<BackendScheduleSession> | BackendScheduleSession,
+        ReturnType<typeof toBackendPayload>
+    >(ENDPOINTS.admin.schedule.detail(sessionId), toBackendPayload(payload));
 
-    const sessionIndex = scheduleMockData.findIndex(
-        (session) => session.id === sessionId,
-    );
-
-    if (sessionIndex === -1) {
-        return null;
-    }
-
-    const currentSession = scheduleMockData[sessionIndex];
-    const now = new Date().toISOString();
-
-    const updatedSession: ScheduleDetailsDto = {
-        ...currentSession,
-
-        title: payload.title ?? currentSession.title,
-        description:
-            payload.description === undefined
-                ? currentSession.description
-                : payload.description ?? null,
-
-        sessionType: payload.sessionType ?? currentSession.sessionType,
-        status: payload.status ?? currentSession.status,
-        attendanceStatus:
-            payload.attendanceStatus ?? currentSession.attendanceStatus,
-
-        sportType: payload.sportType ?? currentSession.sportType,
-
-        date: payload.date ?? currentSession.date,
-        dayOfWeek: payload.dayOfWeek ?? currentSession.dayOfWeek,
-        startTime: payload.startTime ?? currentSession.startTime,
-        endTime: payload.endTime ?? currentSession.endTime,
-        durationMinutes: payload.durationMinutes ?? currentSession.durationMinutes,
-
-        branchId: payload.branchId ?? currentSession.branchId,
-        branchName: payload.branchName ?? currentSession.branchName,
-
-        programId: payload.programId ?? currentSession.programId,
-        programName: payload.programName ?? currentSession.programName,
-
-        coachId: payload.coachId ?? currentSession.coachId,
-        coachName: payload.coachName ?? currentSession.coachName,
-
-        facilityId: payload.facilityId ?? currentSession.facilityId,
-        facilityName: payload.facilityName ?? currentSession.facilityName,
-
-        studentsCount: payload.studentsCount ?? currentSession.studentsCount,
-        capacity: payload.capacity ?? currentSession.capacity,
-
-        notes: payload.notes ?? currentSession.notes,
-
-        cancellationReason:
-            payload.cancellationReason === undefined
-                ? currentSession.cancellationReason
-                : payload.cancellationReason,
-
-        postponementReason:
-            payload.postponementReason === undefined
-                ? currentSession.postponementReason
-                : payload.postponementReason,
-
-        updatedAt: now,
-    };
-
-    const normalizedUpdatedSession: ScheduleDetailsDto = {
-        ...updatedSession,
-
-        branch: {
-            ...updatedSession.branch,
-            id: updatedSession.branchId,
-            name: updatedSession.branchName,
-        },
-
-        program: {
-            ...updatedSession.program,
-            id: updatedSession.programId,
-            name: updatedSession.programName,
-            sportType: updatedSession.sportType,
-        },
-
-        coach: {
-            ...updatedSession.coach,
-            id: updatedSession.coachId,
-            fullName: updatedSession.coachName,
-            sportSpecialty: updatedSession.sportType,
-        },
-
-        facility: {
-            ...updatedSession.facility,
-            id: updatedSession.facilityId,
-            name: updatedSession.facilityName,
-            capacity: updatedSession.capacity,
-        },
-    };
-
-    scheduleMockData = scheduleMockData.map((session) =>
-        session.id === sessionId ? normalizedUpdatedSession : session,
-    );
-
-    return normalizedUpdatedSession;
+    return toScheduleDetails(unwrapBackend(response));
 }
 
 export async function deleteScheduleSession(
     sessionId: string,
 ): Promise<DeleteScheduleSessionResponseDto> {
-    await mockDelay();
+    const response = await deleteJson<
+        BackendSuccess<DeleteScheduleSessionResponseDto> | DeleteScheduleSessionResponseDto
+    >(ENDPOINTS.admin.schedule.detail(sessionId));
 
-    const exists = scheduleMockData.some((session) => session.id === sessionId);
-
-    scheduleMockData = scheduleMockData.filter(
-        (session) => session.id !== sessionId,
-    );
-
-    return {
-        id: sessionId,
-        deleted: exists,
-    };
+    return unwrapBackend(response);
 }

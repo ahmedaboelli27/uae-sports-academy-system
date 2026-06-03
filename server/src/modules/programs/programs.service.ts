@@ -46,26 +46,45 @@ export async function getProgramById(id: string) {
 }
 
 export async function createProgram(input: CreateInput) {
-  const { branchIds, ...data } = input;
+  const { branchIds, monthlyPrice, minAge, maxAge, sportId, ageGroup, ...data } = input;
   const code = data.programCode ?? `PRO-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+
+  const fallbackSport = await prisma.sport.upsert({
+    where: { slug: 'general' },
+    update: {},
+    create: {
+      id: 'sport-general',
+      name: 'General Sports',
+      slug: 'general',
+      status: 'ACTIVE',
+    },
+  });
 
   return prisma.program.create({
     data: {
       id: `prog-${Date.now()}`,
       programCode: code,
+      sport: {
+        connect: { id: sportId || fallbackSport.id },
+      },
       ...data,
-      priceMonthly: data.priceMonthly,
+      slug: data.slug ?? code.toLowerCase(),
+      ageGroupMin: data.ageGroupMin ?? minAge ?? null,
+      ageGroupMax: data.ageGroupMax ?? maxAge ?? null,
+      minAge: minAge ?? data.ageGroupMin ?? null,
+      maxAge: maxAge ?? data.ageGroupMax ?? null,
+      priceMonthly: data.priceMonthly ?? monthlyPrice ?? 0,
       branches: branchIds?.length
         ? { create: branchIds.map((branchId) => ({ branchId })) }
         : undefined,
     },
-    include: { sport: true, branches: true },
+    include: { sport: true, branches: { include: { branch: true } } },
   });
 }
 
 export async function updateProgram(id: string, input: UpdateInput) {
   await getProgramById(id);
-  const { branchIds, ...data } = input;
+  const { branchIds, monthlyPrice, minAge, maxAge, sportId, ageGroup, ...data } = input;
 
   return prisma.$transaction(async (tx) => {
     if (branchIds) {
@@ -80,11 +99,17 @@ export async function updateProgram(id: string, input: UpdateInput) {
       where: { id },
       data: {
         ...data,
+        ...(data.slug !== undefined ? { slug: data.slug } : {}),
+        ...(monthlyPrice !== undefined
+          ? { priceMonthly: monthlyPrice }
+          : {}),
         ...(data.priceMonthly !== undefined
           ? { priceMonthly: data.priceMonthly }
           : {}),
+        ...(minAge !== undefined ? { minAge, ageGroupMin: minAge } : {}),
+        ...(maxAge !== undefined ? { maxAge, ageGroupMax: maxAge } : {}),
       },
-      include: { sport: true, branches: true },
+      include: { sport: true, branches: { include: { branch: true } } },
     });
   });
 }

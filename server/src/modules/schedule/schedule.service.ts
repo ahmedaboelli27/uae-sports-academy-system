@@ -13,6 +13,57 @@ type UpdateInput = z.infer<typeof updateSessionSchema>;
 
 const notDeleted = { deletedAt: null };
 
+function getFullName(user?: { firstName?: string | null; lastName?: string | null } | null) {
+  return `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim();
+}
+
+async function attachScheduleComputedFields<T extends {
+  id: string;
+  coachId: string;
+  branchId: string;
+  programId: string;
+  capacity: number;
+  branch?: { name?: string | null } | null;
+  program?: { name?: string | null; sportType?: string | null; level?: string | null } | null;
+  coach?: { user?: { firstName?: string | null; lastName?: string | null } | null } | null;
+}>(session: T) {
+  const studentsCount = await prisma.student.count({
+    where: {
+      coachId: session.coachId,
+      branchId: session.branchId,
+      programId: session.programId,
+      deletedAt: null,
+      status: 'ACTIVE',
+    },
+  });
+
+  return {
+    ...session,
+    branchName: session.branch?.name ?? '',
+    programName: session.program?.name ?? '',
+    coachName: getFullName(session.coach?.user),
+    studentsCount,
+    capacityUsage: session.capacity
+      ? Math.round((studentsCount / session.capacity) * 100)
+      : 0,
+    sportType: session.program?.sportType ?? 'football',
+    level: session.program?.level ?? 'beginner',
+  };
+}
+
+async function attachScheduleListComputedFields<T extends {
+  id: string;
+  coachId: string;
+  branchId: string;
+  programId: string;
+  capacity: number;
+  branch?: { name?: string | null } | null;
+  program?: { name?: string | null; sportType?: string | null; level?: string | null } | null;
+  coach?: { user?: { firstName?: string | null; lastName?: string | null } | null } | null;
+}>(sessions: T[]) {
+  return Promise.all(sessions.map(attachScheduleComputedFields));
+}
+
 export async function listSessions(query: ListQuery) {
   const { page, limit, branchId, programId, dateFrom, dateTo } = query;
   const where = {
@@ -34,46 +85,52 @@ export async function listSessions(query: ListQuery) {
       where,
       ...paginateSkip(page, limit),
       orderBy: { startAt: 'asc' },
-      include: { branch: true, program: true, coach: { include: { user: true } } },
+      include: { branch: true, program: true, coach: { include: { user: true } }, attendanceRecords: true },
     }),
     prisma.scheduleSession.count({ where }),
   ]);
 
-  return { items, meta: buildPaginationMeta(page, limit, total) };
+  const enrichedItems = await attachScheduleListComputedFields(items);
+
+  return { items: enrichedItems, meta: buildPaginationMeta(page, limit, total) };
 }
 
 export async function getSessionById(id: string) {
   const session = await prisma.scheduleSession.findFirst({
     where: { id, ...notDeleted },
-    include: { branch: true, program: true, coach: { include: { user: true } } },
+    include: { branch: true, program: true, coach: { include: { user: true } }, attendanceRecords: true },
   });
   if (!session) throw ApiError.notFound('Schedule session not found');
-  return session;
+  return attachScheduleComputedFields(session);
 }
 
 export async function createSession(input: CreateInput) {
-  return prisma.scheduleSession.create({
+  const session = await prisma.scheduleSession.create({
     data: {
       id: `ts-${Date.now()}`,
       ...input,
       startAt: new Date(input.startAt),
       endAt: new Date(input.endAt),
     },
-    include: { branch: true, program: true, coach: true },
+    include: { branch: true, program: true, coach: { include: { user: true } }, attendanceRecords: true },
   });
+
+  return attachScheduleComputedFields(session);
 }
 
 export async function updateSession(id: string, input: UpdateInput) {
   await getSessionById(id);
-  return prisma.scheduleSession.update({
+  const session = await prisma.scheduleSession.update({
     where: { id },
     data: {
       ...input,
       ...(input.startAt ? { startAt: new Date(input.startAt) } : {}),
       ...(input.endAt ? { endAt: new Date(input.endAt) } : {}),
     },
-    include: { branch: true, program: true, coach: true },
+    include: { branch: true, program: true, coach: { include: { user: true } }, attendanceRecords: true },
   });
+
+  return attachScheduleComputedFields(session);
 }
 
 export async function deleteSession(id: string) {

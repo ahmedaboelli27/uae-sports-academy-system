@@ -1,3 +1,6 @@
+import { ENDPOINTS } from '@/services/api/endpoints';
+import { deleteJson, getJson, patchJson, postJson } from '@/services/api/http';
+
 import type {
   CreateProgramRequestDto,
   DeleteProgramResponseDto,
@@ -7,885 +10,409 @@ import type {
   ProgramsListResponseDto,
   ProgramsSummaryDto,
   UpdateProgramRequestDto,
-} from "../types/programs.dto";
+} from '../types/programs.dto';
 
-function mockDelay(ms = 350): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
+interface BackendListResponse<T> {
+  items?: T[];
+  data?: T[];
 }
 
-let programsMockData: ProgramDetailsDto[] = [
-  {
-    id: "program-001",
-    programCode: "PRO-1001",
-    name: "Football Academy",
-    shortDescription:
-      "Structured football development program for young players.",
-    description:
-      "A complete football academy program focused on technical skills, teamwork, match awareness, discipline, and physical development for young athletes.",
+interface BackendProgram {
+  id: string;
+  programCode: string;
+  name: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  sportType?: string | null;
+  level?: string | null;
+  ageGroup?: string | null;
+  status: string;
+  enrollmentStatus?: string | null;
+  minAge?: number | null;
+  maxAge?: number | null;
+  ageGroupMin?: number | null;
+  ageGroupMax?: number | null;
+  priceMonthly?: number | null;
+  monthlyPrice?: number | null;
+  currency?: string | null;
+  capacity?: number | null;
+  durationWeeks?: number | null;
+  sessionsPerWeek?: number | null;
+  sessionDurationMinutes?: number | null;
+  objectives?: string[];
+  requirements?: string[];
+  coverImageUrl?: string | null;
+  notes?: string | null;
+  rating?: number | null;
+  attendanceAverage?: number | null;
+  createdAt: string;
+  updatedAt: string;
+  branches?: Array<{
+    branch?: {
+      id: string;
+      name: string;
+      city?: string | null;
+      capacity?: number | null;
+    };
+  }>;
+}
 
-    sportType: "football",
-    level: "beginner",
-    ageGroup: "kids",
+function extractItems<T>(response: BackendListResponse<T> | T[]) {
+  if (Array.isArray(response)) return response;
+  return response.items ?? response.data ?? [];
+}
 
-    status: "active",
-    enrollmentStatus: "open",
+function unwrap<T>(response: T | { success?: boolean; data?: T }) {
+  if (
+    typeof response === 'object' &&
+    response !== null &&
+    'data' in response &&
+    response.data !== undefined
+  ) {
+    return response.data;
+  }
 
-    minAge: 6,
-    maxAge: 14,
+  return response as T;
+}
 
-    branchesCount: 2,
-    coachesCount: 2,
-    enrolledStudentsCount: 68,
-    capacity: 100,
+function normalizeStatus(status: string): ProgramListItemDto['status'] {
+  const value = status.toLowerCase();
 
-    monthlyPrice: 950,
-    currency: "AED",
+  if (value === 'inactive') return 'inactive';
+  if (value === 'archived') return 'archived';
+  if (value === 'seasonal') return 'seasonal';
 
-    rating: 4.8,
-    attendanceAverage: 94,
+  return 'active';
+}
 
-    createdAt: "2025-01-10T08:00:00.000Z",
-    updatedAt: "2026-05-20T08:00:00.000Z",
+function normalizeEnrollmentStatus(value?: string | null): ProgramListItemDto['enrollmentStatus'] {
+  const normalized = String(value ?? 'open').toLowerCase();
 
-    objectives: [
-      "Develop ball control and passing accuracy",
-      "Improve teamwork and tactical awareness",
-      "Build discipline and confidence",
-    ],
-    requirements: [
-      "Sports kit",
-      "Football shoes",
-      "Water bottle",
-      "Parent approval",
-    ],
+  if (normalized === 'limited') return 'limited';
+  if (normalized === 'full') return 'full';
+  if (normalized === 'closed') return 'closed';
 
-    durationWeeks: 12,
-    sessionsPerWeek: 3,
-    sessionDurationMinutes: 90,
+  return 'open';
+}
 
-    branches: [
-      {
-        id: "branch-dubai",
-        name: "Dubai Branch",
-        city: "Dubai",
-        capacity: 60,
-        enrolledStudentsCount: 42,
-      },
-      {
-        id: "branch-sharjah",
-        name: "Sharjah Branch",
-        city: "Sharjah",
-        capacity: 40,
-        enrolledStudentsCount: 26,
-      },
-    ],
+function normalizeSportType(value?: string | null): ProgramListItemDto['sportType'] {
+  const normalized = String(value ?? 'other').toLowerCase();
 
-    coaches: [
-      {
-        id: "coach-001",
-        coachCode: "COA-1001",
-        fullName: "Ahmed Al Mansoori",
-        sportSpecialty: "football",
-        rating: 4.8,
-        status: "active",
-      },
-      {
-        id: "coach-003",
-        coachCode: "COA-1003",
-        fullName: "Omar Hassan",
-        sportSpecialty: "football",
-        rating: 4.6,
-        status: "active",
-      },
-    ],
+  if (normalized === 'football') return 'football';
+  if (normalized === 'swimming') return 'swimming';
+  if (normalized === 'basketball') return 'basketball';
+  if (normalized === 'multi_sport') return 'multi_sport';
+  if (normalized === 'fitness') return 'fitness';
+  if (normalized === 'martial_arts') return 'martial_arts';
+  if (normalized === 'tennis') return 'tennis';
 
-    schedule: [
-      {
-        id: "slot-001",
-        dayOfWeek: "sunday",
-        startTime: "17:00",
-        endTime: "18:30",
-        branchId: "branch-dubai",
-        branchName: "Dubai Branch",
-        locationName: "Main Football Pitch",
-        coachId: "coach-001",
-        coachName: "Ahmed Al Mansoori",
-      },
-      {
-        id: "slot-002",
-        dayOfWeek: "tuesday",
-        startTime: "17:00",
-        endTime: "18:30",
-        branchId: "branch-dubai",
-        branchName: "Dubai Branch",
-        locationName: "Main Football Pitch",
-        coachId: "coach-001",
-        coachName: "Ahmed Al Mansoori",
-      },
-      {
-        id: "slot-003",
-        dayOfWeek: "thursday",
-        startTime: "17:00",
-        endTime: "18:30",
-        branchId: "branch-sharjah",
-        branchName: "Sharjah Branch",
-        locationName: "Outdoor Pitch",
-        coachId: "coach-003",
-        coachName: "Omar Hassan",
-      },
-    ],
+  return 'other';
+}
 
-    pricing: [
-      {
-        id: "price-001",
-        cycle: "monthly",
-        price: 950,
-        currency: "AED",
-        sessionsCount: null,
-        isRecommended: true,
-      },
-      {
-        id: "price-002",
-        cycle: "quarterly",
-        price: 2550,
-        currency: "AED",
-        sessionsCount: null,
-        isRecommended: false,
-      },
-    ],
+function normalizeLevel(value?: string | null): ProgramListItemDto['level'] {
+  const normalized = String(value ?? 'beginner').toLowerCase();
 
-    performanceMetrics: [
-      {
-        id: "metric-001",
-        title: "Attendance Average",
-        value: 94,
-        suffix: "%",
-        description: "Average attendance across football academy sessions.",
-      },
-      {
-        id: "metric-002",
-        title: "Program Rating",
-        value: 4.8,
-        suffix: "/5",
-        description: "Average internal rating for this program.",
-      },
-    ],
+  if (normalized === 'intermediate') return 'intermediate';
+  if (normalized === 'advanced') return 'advanced';
+  if (normalized === 'elite') return 'elite';
+  if (normalized === 'all_levels') return 'all_levels';
 
-    coverImageUrl: null,
-    notes: "Core academy program with strong demand from parents.",
-  },
-  {
-    id: "program-002",
-    programCode: "PRO-1002",
-    name: "Swimming Program",
-    shortDescription:
-      "Swimming development program focused on safety and confidence.",
-    description:
-      "A structured swimming program designed to improve water confidence, safety awareness, breathing, floating, and basic to advanced swimming techniques.",
+  return 'beginner';
+}
 
-    sportType: "swimming",
-    level: "all_levels",
-    ageGroup: "kids",
+function normalizeAgeGroup(value?: string | null): ProgramListItemDto['ageGroup'] {
+  const normalized = String(value ?? 'kids').toLowerCase();
 
-    status: "active",
-    enrollmentStatus: "limited",
+  if (normalized === 'juniors') return 'juniors';
+  if (normalized === 'teens') return 'teens';
+  if (normalized === 'adults') return 'adults';
+  if (normalized === 'all_ages') return 'all_ages';
 
-    minAge: 5,
-    maxAge: 13,
+  return 'kids';
+}
 
-    branchesCount: 1,
-    coachesCount: 1,
-    enrolledStudentsCount: 36,
-    capacity: 45,
+function toListItem(program: BackendProgram): ProgramListItemDto {
+  const branchesCount = program.branches?.length ?? 0;
+  const capacity = program.capacity ?? 0;
 
-    monthlyPrice: 1100,
-    currency: "AED",
-
-    rating: 4.9,
-    attendanceAverage: 96,
-
-    createdAt: "2025-02-01T08:00:00.000Z",
-    updatedAt: "2026-05-21T08:00:00.000Z",
-
-    objectives: [
-      "Improve water confidence",
-      "Teach safe swimming habits",
-      "Develop breathing and floating techniques",
-    ],
-    requirements: [
-      "Swimming suit",
-      "Swimming cap",
-      "Goggles",
-      "Towel",
-    ],
-
-    durationWeeks: 10,
-    sessionsPerWeek: 2,
-    sessionDurationMinutes: 60,
-
-    branches: [
-      {
-        id: "branch-abudhabi",
-        name: "Abu Dhabi Branch",
-        city: "Abu Dhabi",
-        capacity: 45,
-        enrolledStudentsCount: 36,
-      },
-    ],
-
-    coaches: [
-      {
-        id: "coach-002",
-        coachCode: "COA-1002",
-        fullName: "Sara Khaled",
-        sportSpecialty: "swimming",
-        rating: 4.9,
-        status: "active",
-      },
-    ],
-
-    schedule: [
-      {
-        id: "slot-004",
-        dayOfWeek: "monday",
-        startTime: "16:00",
-        endTime: "17:00",
-        branchId: "branch-abudhabi",
-        branchName: "Abu Dhabi Branch",
-        locationName: "Indoor Pool",
-        coachId: "coach-002",
-        coachName: "Sara Khaled",
-      },
-      {
-        id: "slot-005",
-        dayOfWeek: "wednesday",
-        startTime: "16:00",
-        endTime: "17:00",
-        branchId: "branch-abudhabi",
-        branchName: "Abu Dhabi Branch",
-        locationName: "Indoor Pool",
-        coachId: "coach-002",
-        coachName: "Sara Khaled",
-      },
-    ],
-
-    pricing: [
-      {
-        id: "price-003",
-        cycle: "monthly",
-        price: 1100,
-        currency: "AED",
-        sessionsCount: null,
-        isRecommended: true,
-      },
-      {
-        id: "price-004",
-        cycle: "per_session",
-        price: 150,
-        currency: "AED",
-        sessionsCount: 1,
-        isRecommended: false,
-      },
-    ],
-
-    performanceMetrics: [
-      {
-        id: "metric-003",
-        title: "Attendance Average",
-        value: 96,
-        suffix: "%",
-        description: "Average attendance across swimming sessions.",
-      },
-      {
-        id: "metric-004",
-        title: "Program Rating",
-        value: 4.9,
-        suffix: "/5",
-        description: "Average internal rating for this program.",
-      },
-    ],
-
-    coverImageUrl: null,
-    notes: "Limited capacity because of pool lane availability.",
-  },
-  {
-    id: "program-003",
-    programCode: "PRO-1003",
-    name: "Basketball Training",
-    shortDescription:
-      "Basketball training focused on shooting, agility, and teamwork.",
-    description:
-      "A basketball training program designed to develop shooting mechanics, dribbling, agility, defensive awareness, teamwork, and game discipline.",
-
-    sportType: "basketball",
-    level: "intermediate",
-    ageGroup: "juniors",
-
-    status: "active",
-    enrollmentStatus: "open",
-
-    minAge: 9,
-    maxAge: 16,
-
-    branchesCount: 1,
-    coachesCount: 1,
-    enrolledStudentsCount: 24,
-    capacity: 40,
-
-    monthlyPrice: 900,
-    currency: "AED",
-
-    rating: 4.6,
-    attendanceAverage: 91,
-
-    createdAt: "2025-03-15T08:00:00.000Z",
-    updatedAt: "2026-05-22T08:00:00.000Z",
-
-    objectives: [
-      "Improve shooting form",
-      "Build agility and movement",
-      "Develop teamwork and game awareness",
-    ],
-    requirements: [
-      "Basketball shoes",
-      "Sportswear",
-      "Water bottle",
-    ],
-
-    durationWeeks: 12,
-    sessionsPerWeek: 2,
-    sessionDurationMinutes: 90,
-
-    branches: [
-      {
-        id: "branch-sharjah",
-        name: "Sharjah Branch",
-        city: "Sharjah",
-        capacity: 40,
-        enrolledStudentsCount: 24,
-      },
-    ],
-
-    coaches: [
-      {
-        id: "coach-003",
-        coachCode: "COA-1003",
-        fullName: "Omar Hassan",
-        sportSpecialty: "basketball",
-        rating: 4.6,
-        status: "active",
-      },
-    ],
-
-    schedule: [
-      {
-        id: "slot-006",
-        dayOfWeek: "friday",
-        startTime: "18:00",
-        endTime: "19:30",
-        branchId: "branch-sharjah",
-        branchName: "Sharjah Branch",
-        locationName: "Indoor Court",
-        coachId: "coach-003",
-        coachName: "Omar Hassan",
-      },
-      {
-        id: "slot-007",
-        dayOfWeek: "saturday",
-        startTime: "18:00",
-        endTime: "19:30",
-        branchId: "branch-sharjah",
-        branchName: "Sharjah Branch",
-        locationName: "Indoor Court",
-        coachId: "coach-003",
-        coachName: "Omar Hassan",
-      },
-    ],
-
-    pricing: [
-      {
-        id: "price-005",
-        cycle: "monthly",
-        price: 900,
-        currency: "AED",
-        sessionsCount: null,
-        isRecommended: true,
-      },
-    ],
-
-    performanceMetrics: [
-      {
-        id: "metric-005",
-        title: "Attendance Average",
-        value: 91,
-        suffix: "%",
-        description: "Average attendance across basketball sessions.",
-      },
-      {
-        id: "metric-006",
-        title: "Program Rating",
-        value: 4.6,
-        suffix: "/5",
-        description: "Average internal rating for this program.",
-      },
-    ],
-
-    coverImageUrl: null,
-    notes: "Weekend-focused program with moderate capacity.",
-  },
-  {
-    id: "program-004",
-    programCode: "PRO-1004",
-    name: "Multi-Sport Program",
-    shortDescription:
-      "Early-age multi-sport program for movement and coordination.",
-    description:
-      "A multi-sport program for younger children focused on movement skills, coordination, confidence, balance, basic fitness, and positive sport habits.",
-
-    sportType: "multi_sport",
-    level: "beginner",
-    ageGroup: "kids",
-
-    status: "seasonal",
-    enrollmentStatus: "closed",
-
-    minAge: 4,
-    maxAge: 8,
-
-    branchesCount: 1,
-    coachesCount: 1,
-    enrolledStudentsCount: 18,
-    capacity: 20,
-
-    monthlyPrice: 800,
-    currency: "AED",
-
-    rating: 4.4,
-    attendanceAverage: 88,
-
-    createdAt: "2025-05-01T08:00:00.000Z",
-    updatedAt: "2026-05-15T08:00:00.000Z",
-
-    objectives: [
-      "Develop movement skills",
-      "Build coordination and balance",
-      "Encourage confidence and teamwork",
-    ],
-    requirements: [
-      "Comfortable sportswear",
-      "Water bottle",
-      "Parent approval",
-    ],
-
-    durationWeeks: 8,
-    sessionsPerWeek: 2,
-    sessionDurationMinutes: 60,
-
-    branches: [
-      {
-        id: "branch-dubai",
-        name: "Dubai Branch",
-        city: "Dubai",
-        capacity: 20,
-        enrolledStudentsCount: 18,
-      },
-    ],
-
-    coaches: [
-      {
-        id: "coach-004",
-        coachCode: "COA-1004",
-        fullName: "Fatima Al Nuaimi",
-        sportSpecialty: "multi_sport",
-        rating: 4.4,
-        status: "on_leave",
-      },
-    ],
-
-    schedule: [
-      {
-        id: "slot-008",
-        dayOfWeek: "saturday",
-        startTime: "15:00",
-        endTime: "16:00",
-        branchId: "branch-dubai",
-        branchName: "Dubai Branch",
-        locationName: "Kids Training Zone",
-        coachId: "coach-004",
-        coachName: "Fatima Al Nuaimi",
-      },
-    ],
-
-    pricing: [
-      {
-        id: "price-006",
-        cycle: "monthly",
-        price: 800,
-        currency: "AED",
-        sessionsCount: null,
-        isRecommended: true,
-      },
-    ],
-
-    performanceMetrics: [
-      {
-        id: "metric-007",
-        title: "Attendance Average",
-        value: 88,
-        suffix: "%",
-        description: "Average attendance across multi-sport sessions.",
-      },
-      {
-        id: "metric-008",
-        title: "Program Rating",
-        value: 4.4,
-        suffix: "/5",
-        description: "Average internal rating for this program.",
-      },
-    ],
-
-    coverImageUrl: null,
-    notes: "Seasonal program. Enrollment currently closed.",
-  },
-];
-
-function toListItem(program: ProgramDetailsDto): ProgramListItemDto {
   return {
     id: program.id,
-
     programCode: program.programCode,
     name: program.name,
-    shortDescription: program.shortDescription,
+    shortDescription: program.shortDescription ?? program.description ?? '',
 
-    sportType: program.sportType,
-    level: program.level,
-    ageGroup: program.ageGroup,
+    sportType: normalizeSportType(program.sportType),
+    level: normalizeLevel(program.level),
+    ageGroup: normalizeAgeGroup(program.ageGroup),
 
-    status: program.status,
-    enrollmentStatus: program.enrollmentStatus,
+    status: normalizeStatus(program.status),
+    enrollmentStatus: normalizeEnrollmentStatus(program.enrollmentStatus),
 
-    minAge: program.minAge,
-    maxAge: program.maxAge,
+    minAge: program.minAge ?? program.ageGroupMin ?? 0,
+    maxAge: program.maxAge ?? program.ageGroupMax ?? 0,
 
-    branchesCount: program.branchesCount,
-    coachesCount: program.coachesCount,
-    enrolledStudentsCount: program.enrolledStudentsCount,
-    capacity: program.capacity,
+    branchesCount,
+    coachesCount: 0,
+    enrolledStudentsCount: 0,
+    capacity,
 
-    monthlyPrice: program.monthlyPrice,
-    currency: program.currency,
+    monthlyPrice: program.monthlyPrice ?? program.priceMonthly ?? 0,
+    currency: 'AED',
 
-    rating: program.rating,
-    attendanceAverage: program.attendanceAverage,
+    rating: program.rating ?? 0,
+    attendanceAverage: program.attendanceAverage ?? 0,
 
     createdAt: program.createdAt,
     updatedAt: program.updatedAt,
   };
 }
 
-function getProgramsSummary(programs: ProgramDetailsDto[]): ProgramsSummaryDto {
-  const totalPrograms = programs.length;
-
-  const totalAttendance = programs.reduce(
-    (total, program) => total + program.attendanceAverage,
-    0,
-  );
-
-  const totalRating = programs.reduce(
-    (total, program) => total + program.rating,
-    0,
-  );
-
+function toDetails(program: BackendProgram): ProgramDetailsDto {
   return {
-    totalPrograms,
-    activePrograms: programs.filter((program) => program.status === "active")
-      .length,
-    draftPrograms: programs.filter((program) => program.status === "draft")
-      .length,
-    seasonalPrograms: programs.filter((program) => program.status === "seasonal")
-      .length,
-    openEnrollmentPrograms: programs.filter(
-      (program) => program.enrollmentStatus === "open",
-    ).length,
-    fullPrograms: programs.filter((program) => program.enrollmentStatus === "full")
-      .length,
-    totalEnrolledStudents: programs.reduce(
-      (total, program) => total + program.enrolledStudentsCount,
-      0,
-    ),
-    totalCapacity: programs.reduce(
-      (total, program) => total + program.capacity,
-      0,
-    ),
-    averageAttendance:
-      totalPrograms > 0 ? Number((totalAttendance / totalPrograms).toFixed(1)) : 0,
-    averageRating:
-      totalPrograms > 0 ? Number((totalRating / totalPrograms).toFixed(1)) : 0,
+    ...toListItem(program),
+
+    description: program.description ?? '',
+    objectives: program.objectives ?? [],
+    requirements: program.requirements ?? [],
+
+    durationWeeks: program.durationWeeks ?? 4,
+    sessionsPerWeek: program.sessionsPerWeek ?? 2,
+    sessionDurationMinutes: program.sessionDurationMinutes ?? 60,
+
+    branches:
+      program.branches?.map((item) => ({
+        id: item.branch?.id ?? '',
+        name: item.branch?.name ?? 'Unknown branch',
+        city: item.branch?.city ?? '',
+        capacity: item.branch?.capacity ?? 0,
+        enrolledStudentsCount: 0,
+      })) ?? [],
+
+    coaches: [],
+    schedule: [],
+
+    pricing: [
+      {
+        id: `${program.id}-monthly`,
+        cycle: 'monthly',
+        price: program.monthlyPrice ?? program.priceMonthly ?? 0,
+        currency: 'AED',
+        sessionsCount: null,
+        isRecommended: true,
+      },
+    ],
+
+    performanceMetrics: [
+      {
+        id: `${program.id}-attendance`,
+        title: 'Attendance Average',
+        value: program.attendanceAverage ?? 0,
+        suffix: '%',
+        description: 'Average attendance across this program sessions.',
+      },
+      {
+        id: `${program.id}-rating`,
+        title: 'Program Rating',
+        value: program.rating ?? 0,
+        suffix: '/5',
+        description: 'Average internal rating for this program.',
+      },
+    ],
+
+    coverImageUrl: program.coverImageUrl ?? null,
+    notes: program.notes ?? null,
   };
 }
 
-function filterPrograms(
-  programs: ProgramDetailsDto[],
-  filters?: ProgramsFiltersDto,
-): ProgramDetailsDto[] {
-  if (!filters) return programs;
+function getSummary(programs: ProgramListItemDto[]): ProgramsSummaryDto {
+  const totalCapacity = programs.reduce((sum, program) => sum + program.capacity, 0);
 
-  return programs.filter((program) => {
-    const searchValue = filters.search?.trim().toLowerCase();
-
-    const matchesSearch =
-      !searchValue ||
-      program.name.toLowerCase().includes(searchValue) ||
-      program.programCode.toLowerCase().includes(searchValue) ||
-      program.shortDescription.toLowerCase().includes(searchValue) ||
-      program.description.toLowerCase().includes(searchValue);
-
-    const matchesSport =
-      !filters.sportType ||
-      filters.sportType === "all" ||
-      program.sportType === filters.sportType;
-
-    const matchesLevel =
-      !filters.level ||
-      filters.level === "all" ||
-      program.level === filters.level;
-
-    const matchesAgeGroup =
-      !filters.ageGroup ||
-      filters.ageGroup === "all" ||
-      program.ageGroup === filters.ageGroup;
-
-    const matchesStatus =
-      !filters.status ||
-      filters.status === "all" ||
-      program.status === filters.status;
-
-    const matchesEnrollment =
-      !filters.enrollmentStatus ||
-      filters.enrollmentStatus === "all" ||
-      program.enrollmentStatus === filters.enrollmentStatus;
-
-    return (
-      matchesSearch &&
-      matchesSport &&
-      matchesLevel &&
-      matchesAgeGroup &&
-      matchesStatus &&
-      matchesEnrollment
-    );
-  });
+  return {
+    totalPrograms: programs.length,
+    activePrograms: programs.filter((program) => program.status === 'active').length,
+    draftPrograms: programs.filter((program) => program.status === 'draft').length,
+    seasonalPrograms: programs.filter((program) => program.status === 'seasonal').length,
+    openEnrollmentPrograms: programs.filter(
+      (program) => program.enrollmentStatus === 'open',
+    ).length,
+    fullPrograms: programs.filter((program) => program.enrollmentStatus === 'full').length,
+    totalEnrolledStudents: programs.reduce(
+      (sum, program) => sum + program.enrolledStudentsCount,
+      0,
+    ),
+    totalCapacity,
+    averageAttendance:
+      programs.length > 0
+        ? Math.round(
+            programs.reduce((sum, program) => sum + program.attendanceAverage, 0) /
+              programs.length,
+          )
+        : 0,
+    averageRating:
+      programs.length > 0
+        ? Number(
+            (
+              programs.reduce((sum, program) => sum + program.rating, 0) /
+              programs.length
+            ).toFixed(1),
+          )
+        : 0,
+  };
 }
 
-function createId(prefix: string): string {
-  return `${prefix}-${Date.now()}`;
+function buildQuery(filters?: ProgramsFiltersDto) {
+  const params = new URLSearchParams();
+
+  if (filters?.search) params.set('search', filters.search);
+
+  if (filters?.status && filters.status !== 'all') {
+    params.set('status', filters.status.toUpperCase());
+  }
+
+  const query = params.toString();
+
+  return query ? `?${query}` : '';
 }
 
-function createProgramCode(): string {
-  const nextNumber = programsMockData.length + 1001;
-  return `PRO-${nextNumber}`;
+function toBackendCreatePayload(payload: CreateProgramRequestDto) {
+  return {
+    name: payload.name,
+    shortDescription: payload.shortDescription,
+    description: payload.description,
+    sportType: payload.sportType,
+    level: payload.level,
+    ageGroup: payload.ageGroup,
+    enrollmentStatus: payload.enrollmentStatus ?? 'open',
+    status:
+      payload.status === 'draft' || payload.status === 'seasonal' || payload.status === 'archived'
+        ? 'ACTIVE'
+        : (payload.status ?? 'active').toUpperCase(),
+    minAge: payload.minAge,
+    maxAge: payload.maxAge,
+    ageGroupMin: payload.minAge,
+    ageGroupMax: payload.maxAge,
+    durationWeeks: payload.durationWeeks,
+    sessionsPerWeek: payload.sessionsPerWeek,
+    sessionDurationMinutes: payload.sessionDurationMinutes,
+    monthlyPrice: payload.monthlyPrice,
+    priceMonthly: payload.monthlyPrice,
+    currency: payload.currency ?? 'AED',
+    objectives: payload.objectives ?? [],
+    requirements: payload.requirements ?? [],
+    notes: payload.notes ?? null,
+    coverImageUrl: payload.coverImageUrl ?? null,
+    capacity: 20,
+  };
 }
 
-function createDefaultPricing(
-  programId: string,
-  monthlyPrice: number,
-): ProgramDetailsDto["pricing"] {
-  return [
-    {
-      id: `${programId}-price-monthly`,
-      cycle: "monthly",
-      price: monthlyPrice,
-      currency: "AED",
-      sessionsCount: null,
-      isRecommended: true,
-    },
-  ];
-}
-
-function createDefaultPerformanceMetrics(
-  programId: string,
-): ProgramDetailsDto["performanceMetrics"] {
-  return [
-    {
-      id: `${programId}-metric-attendance`,
-      title: "Attendance Average",
-      value: 0,
-      suffix: "%",
-      description: "Average attendance across this program sessions.",
-    },
-    {
-      id: `${programId}-metric-rating`,
-      title: "Program Rating",
-      value: 0,
-      suffix: "/5",
-      description: "Average internal rating for this program.",
-    },
-  ];
+function toBackendUpdatePayload(payload: UpdateProgramRequestDto) {
+  return {
+    ...(payload.name !== undefined ? { name: payload.name } : {}),
+    ...(payload.shortDescription !== undefined
+      ? { shortDescription: payload.shortDescription }
+      : {}),
+    ...(payload.description !== undefined ? { description: payload.description } : {}),
+    ...(payload.sportType !== undefined ? { sportType: payload.sportType } : {}),
+    ...(payload.level !== undefined ? { level: payload.level } : {}),
+    ...(payload.ageGroup !== undefined ? { ageGroup: payload.ageGroup } : {}),
+    ...(payload.enrollmentStatus !== undefined
+      ? { enrollmentStatus: payload.enrollmentStatus }
+      : {}),
+    ...(payload.status !== undefined
+      ? {
+          status:
+            payload.status === 'draft' ||
+            payload.status === 'seasonal' ||
+            payload.status === 'archived'
+              ? 'ACTIVE'
+              : payload.status.toUpperCase(),
+        }
+      : {}),
+    ...(payload.minAge !== undefined
+      ? { minAge: payload.minAge, ageGroupMin: payload.minAge }
+      : {}),
+    ...(payload.maxAge !== undefined
+      ? { maxAge: payload.maxAge, ageGroupMax: payload.maxAge }
+      : {}),
+    ...(payload.durationWeeks !== undefined
+      ? { durationWeeks: payload.durationWeeks }
+      : {}),
+    ...(payload.sessionsPerWeek !== undefined
+      ? { sessionsPerWeek: payload.sessionsPerWeek }
+      : {}),
+    ...(payload.sessionDurationMinutes !== undefined
+      ? { sessionDurationMinutes: payload.sessionDurationMinutes }
+      : {}),
+    ...(payload.monthlyPrice !== undefined
+      ? { monthlyPrice: payload.monthlyPrice, priceMonthly: payload.monthlyPrice }
+      : {}),
+    ...(payload.objectives !== undefined ? { objectives: payload.objectives } : {}),
+    ...(payload.requirements !== undefined
+      ? { requirements: payload.requirements }
+      : {}),
+    ...(payload.notes !== undefined ? { notes: payload.notes } : {}),
+    ...(payload.coverImageUrl !== undefined
+      ? { coverImageUrl: payload.coverImageUrl }
+      : {}),
+    ...(payload.rating !== undefined ? { rating: payload.rating } : {}),
+    ...(payload.attendanceAverage !== undefined
+      ? { attendanceAverage: payload.attendanceAverage }
+      : {}),
+  };
 }
 
 export async function getProgramsList(
   filters?: ProgramsFiltersDto,
 ): Promise<ProgramsListResponseDto> {
-  await mockDelay();
+  const response = await getJson<BackendListResponse<BackendProgram> | BackendProgram[]>(
+    `${ENDPOINTS.admin.programs.list}${buildQuery(filters)}`,
+  );
 
-  const filteredPrograms = filterPrograms(programsMockData, filters);
+  const programs = extractItems(response).map(toListItem);
 
   return {
-    summary: getProgramsSummary(programsMockData),
-    programs: filteredPrograms.map(toListItem),
+    summary: getSummary(programs),
+    programs,
   };
 }
 
 export async function getProgramById(
   programId: string,
 ): Promise<ProgramDetailsDto | null> {
-  await mockDelay();
+  const response = await getJson<BackendProgram | { data: BackendProgram }>(
+    ENDPOINTS.admin.programs.detail(programId),
+  );
 
-  return programsMockData.find((program) => program.id === programId) ?? null;
+  return toDetails(unwrap(response));
 }
 
 export async function createProgram(
   payload: CreateProgramRequestDto,
 ): Promise<ProgramDetailsDto> {
-  await mockDelay();
+  const response = await postJson<
+    BackendProgram | { data: BackendProgram },
+    ReturnType<typeof toBackendCreatePayload>
+  >(ENDPOINTS.admin.programs.list, toBackendCreatePayload(payload));
 
-  const now = new Date().toISOString();
-  const programId = createId("program");
-
-  const newProgram: ProgramDetailsDto = {
-    id: programId,
-
-    programCode: createProgramCode(),
-    name: payload.name,
-    shortDescription: payload.shortDescription,
-    description: payload.description,
-
-    sportType: payload.sportType,
-    level: payload.level,
-    ageGroup: payload.ageGroup,
-
-    status: payload.status ?? "draft",
-    enrollmentStatus: payload.enrollmentStatus ?? "closed",
-
-    minAge: payload.minAge,
-    maxAge: payload.maxAge,
-
-    branchesCount: 0,
-    coachesCount: 0,
-    enrolledStudentsCount: 0,
-    capacity: 0,
-
-    monthlyPrice: payload.monthlyPrice,
-    currency: payload.currency ?? "AED",
-
-    rating: 0,
-    attendanceAverage: 0,
-
-    createdAt: now,
-    updatedAt: now,
-
-    objectives: payload.objectives ?? [],
-    requirements: payload.requirements ?? [],
-
-    durationWeeks: payload.durationWeeks,
-    sessionsPerWeek: payload.sessionsPerWeek,
-    sessionDurationMinutes: payload.sessionDurationMinutes,
-
-    branches: [],
-    coaches: [],
-    schedule: [],
-    pricing: createDefaultPricing(programId, payload.monthlyPrice),
-    performanceMetrics: createDefaultPerformanceMetrics(programId),
-
-    coverImageUrl: payload.coverImageUrl ?? null,
-    notes: payload.notes ?? null,
-  };
-
-  programsMockData = [newProgram, ...programsMockData];
-
-  return newProgram;
+  return toDetails(unwrap(response));
 }
 
 export async function updateProgram(
   programId: string,
   payload: UpdateProgramRequestDto,
 ): Promise<ProgramDetailsDto | null> {
-  await mockDelay();
+  const response = await patchJson<
+    BackendProgram | { data: BackendProgram },
+    ReturnType<typeof toBackendUpdatePayload>
+  >(ENDPOINTS.admin.programs.detail(programId), toBackendUpdatePayload(payload));
 
-  const programIndex = programsMockData.findIndex(
-    (program) => program.id === programId,
-  );
-
-  if (programIndex === -1) {
-    return null;
-  }
-
-  const currentProgram = programsMockData[programIndex];
-  const now = new Date().toISOString();
-
-  const updatedProgram: ProgramDetailsDto = {
-    ...currentProgram,
-
-    name: payload.name ?? currentProgram.name,
-    shortDescription: payload.shortDescription ?? currentProgram.shortDescription,
-    description: payload.description ?? currentProgram.description,
-
-    sportType: payload.sportType ?? currentProgram.sportType,
-    level: payload.level ?? currentProgram.level,
-    ageGroup: payload.ageGroup ?? currentProgram.ageGroup,
-
-    status: payload.status ?? currentProgram.status,
-    enrollmentStatus:
-      payload.enrollmentStatus ?? currentProgram.enrollmentStatus,
-
-    minAge: payload.minAge ?? currentProgram.minAge,
-    maxAge: payload.maxAge ?? currentProgram.maxAge,
-
-    durationWeeks: payload.durationWeeks ?? currentProgram.durationWeeks,
-    sessionsPerWeek: payload.sessionsPerWeek ?? currentProgram.sessionsPerWeek,
-    sessionDurationMinutes:
-      payload.sessionDurationMinutes ?? currentProgram.sessionDurationMinutes,
-
-    monthlyPrice: payload.monthlyPrice ?? currentProgram.monthlyPrice,
-    currency: payload.currency ?? currentProgram.currency,
-
-    objectives: payload.objectives ?? currentProgram.objectives,
-    requirements: payload.requirements ?? currentProgram.requirements,
-
-    rating: payload.rating ?? currentProgram.rating,
-    attendanceAverage: payload.attendanceAverage ?? currentProgram.attendanceAverage,
-
-    coverImageUrl:
-      payload.coverImageUrl === undefined
-        ? currentProgram.coverImageUrl
-        : payload.coverImageUrl,
-
-    notes: payload.notes ?? currentProgram.notes,
-
-    updatedAt: now,
-  };
-
-  programsMockData = programsMockData.map((program) =>
-    program.id === programId ? updatedProgram : program,
-  );
-
-  return updatedProgram;
+  return toDetails(unwrap(response));
 }
 
 export async function deleteProgram(
   programId: string,
 ): Promise<DeleteProgramResponseDto> {
-  await mockDelay();
-
-  const exists = programsMockData.some((program) => program.id === programId);
-
-  programsMockData = programsMockData.filter(
-    (program) => program.id !== programId,
+  return deleteJson<DeleteProgramResponseDto>(
+    ENDPOINTS.admin.programs.detail(programId),
   );
-
-  return {
-    id: programId,
-    deleted: exists,
-  };
 }

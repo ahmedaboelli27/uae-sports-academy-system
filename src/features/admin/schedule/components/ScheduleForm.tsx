@@ -13,6 +13,10 @@ import {
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { getBranchesList } from '@/features/admin/branches/services/branches.service';
+import { getCoachesList } from '@/features/admin/coaches/services/coaches.service';
+import { getProgramsList } from '@/features/admin/programs/services/programs.service';
+
 import type {
     CreateScheduleSessionRequestDto,
     ScheduleAttendanceStatus,
@@ -73,7 +77,25 @@ interface ScheduleFormProps {
     onSubmit: (payload: ScheduleFormPayload) => void | Promise<void>;
 }
 
-const branchOptions = [
+interface ScheduleBranchOption {
+    id: string;
+    name: string;
+    capacity?: number;
+}
+
+interface ScheduleProgramOption {
+    id: string;
+    name: string;
+    sportType: ScheduleSportType;
+}
+
+interface ScheduleCoachOption {
+    id: string;
+    name: string;
+    sportType: ScheduleSportType;
+}
+
+const fallbackBranchOptions = [
     {
         id: 'branch-dubai',
         name: 'Dubai Branch',
@@ -88,7 +110,7 @@ const branchOptions = [
     },
 ];
 
-const programOptions: {
+const fallbackProgramOptions: {
     id: string;
     name: string;
     sportType: ScheduleSportType;
@@ -115,7 +137,7 @@ const programOptions: {
         },
     ];
 
-const coachOptions: {
+const fallbackCoachOptions: {
     id: string;
     name: string;
     sportType: ScheduleSportType;
@@ -142,7 +164,7 @@ const coachOptions: {
         },
     ];
 
-const facilityOptions = [
+const fallbackFacilityOptions = [
     {
         id: 'facility-dubai-001',
         name: 'Main Football Pitch',
@@ -230,20 +252,20 @@ function toNumber(value: string, fallback = 0) {
     return parsedValue;
 }
 
-function findBranch(branchId: string) {
-    return branchOptions.find((branch) => branch.id === branchId);
+function findBranch(branches: ScheduleBranchOption[], branchId: string) {
+    return branches.find((branch) => branch.id === branchId);
 }
 
-function findProgram(programId: string) {
-    return programOptions.find((program) => program.id === programId);
+function findProgram(programs: ScheduleProgramOption[], programId: string) {
+    return programs.find((program) => program.id === programId);
 }
 
-function findCoach(coachId: string) {
-    return coachOptions.find((coach) => coach.id === coachId);
+function findCoach(coaches: ScheduleCoachOption[], coachId: string) {
+    return coaches.find((coach) => coach.id === coachId);
 }
 
-function findFacility(facilityId: string) {
-    return facilityOptions.find((facility) => facility.id === facilityId);
+function findFacility(facilities: ScheduleBranchOption[], facilityId: string) {
+    return facilities.find((facility) => facility.id === facilityId);
 }
 
 export default function ScheduleForm({
@@ -255,9 +277,103 @@ export default function ScheduleForm({
 }: ScheduleFormProps) {
     const { t } = useTranslation();
 
+    const [branchOptions, setBranchOptions] = useState<ScheduleBranchOption[]>(fallbackBranchOptions);
+    const [programOptions, setProgramOptions] = useState<ScheduleProgramOption[]>(fallbackProgramOptions);
+    const [coachOptions, setCoachOptions] = useState<ScheduleCoachOption[]>(fallbackCoachOptions);
+    const [facilityOptions, setFacilityOptions] = useState<ScheduleBranchOption[]>(fallbackFacilityOptions);
+    const [isLoadingOptions, setIsLoadingOptions] = useState(true);
+
+
     const [values, setValues] = useState<ScheduleFormValues>(() =>
         buildInitialValues(initialValues),
     );
+
+    useEffect(() => {
+        let isMounted = true;
+
+        async function loadScheduleOptions() {
+            try {
+                const [branchesResponse, programsResponse, coachesResponse] =
+                    await Promise.all([
+                        getBranchesList(),
+                        getProgramsList(),
+                        getCoachesList(),
+                    ]);
+
+                if (!isMounted) return;
+
+                const nextBranches = branchesResponse.branches.map((branch) => ({
+                    id: branch.id,
+                    name: branch.name,
+                    capacity: branch.capacity ?? undefined,
+                }));
+
+                const nextPrograms = programsResponse.programs.map((program) => ({
+                    id: program.id,
+                    name: program.name,
+                    sportType: (program.sportType ?? 'other') as ScheduleSportType,
+                }));
+
+                const nextCoaches = coachesResponse.coaches.map((coach) => ({
+                    id: coach.id,
+                    name: coach.fullName,
+                    sportType: coach.sportSpecialty,
+                }));
+
+                if (nextBranches.length > 0) {
+                    setBranchOptions(nextBranches);
+                    setFacilityOptions(nextBranches);
+                }
+
+                if (nextPrograms.length > 0) {
+                    setProgramOptions(nextPrograms);
+                }
+
+                if (nextCoaches.length > 0) {
+                    setCoachOptions(nextCoaches);
+                }
+
+                setValues((currentValues) => {
+                    const selectedBranch =
+                        nextBranches.find((branch) => branch.id === currentValues.branchId) ??
+                        nextBranches[0];
+
+                    const selectedProgram =
+                        nextPrograms.find((program) => program.id === currentValues.programId) ??
+                        nextPrograms[0];
+
+                    const selectedCoach =
+                        nextCoaches.find((coach) => coach.id === currentValues.coachId) ??
+                        nextCoaches[0];
+
+                    return {
+                        ...currentValues,
+                        branchId: selectedBranch?.id ?? currentValues.branchId,
+                        branchName: selectedBranch?.name ?? currentValues.branchName,
+                        facilityId: selectedBranch?.id ?? currentValues.facilityId,
+                        facilityName: selectedBranch?.name ?? currentValues.facilityName,
+                        programId: selectedProgram?.id ?? currentValues.programId,
+                        programName: selectedProgram?.name ?? currentValues.programName,
+                        sportType: selectedProgram?.sportType ?? currentValues.sportType,
+                        coachId: selectedCoach?.id ?? currentValues.coachId,
+                        coachName: selectedCoach?.name ?? currentValues.coachName,
+                    };
+                });
+            } catch (error) {
+                console.error(error);
+            } finally {
+                if (isMounted) {
+                    setIsLoadingOptions(false);
+                }
+            }
+        }
+
+        void loadScheduleOptions();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     useEffect(() => {
         setValues(buildInitialValues(initialValues));
@@ -274,7 +390,7 @@ export default function ScheduleForm({
     };
 
     const handleBranchChange = (branchId: string) => {
-        const selectedBranch = findBranch(branchId);
+        const selectedBranch = findBranch(branchOptions, branchId);
 
         setValues((currentValues) => ({
             ...currentValues,
@@ -284,7 +400,7 @@ export default function ScheduleForm({
     };
 
     const handleProgramChange = (programId: string) => {
-        const selectedProgram = findProgram(programId);
+        const selectedProgram = findProgram(programOptions, programId);
 
         setValues((currentValues) => ({
             ...currentValues,
@@ -295,7 +411,7 @@ export default function ScheduleForm({
     };
 
     const handleCoachChange = (coachId: string) => {
-        const selectedCoach = findCoach(coachId);
+        const selectedCoach = findCoach(coachOptions, coachId);
 
         setValues((currentValues) => ({
             ...currentValues,
@@ -305,7 +421,7 @@ export default function ScheduleForm({
     };
 
     const handleFacilityChange = (facilityId: string) => {
-        const selectedFacility = findFacility(facilityId);
+        const selectedFacility = findFacility(facilityOptions, facilityId);
 
         setValues((currentValues) => ({
             ...currentValues,
@@ -321,10 +437,10 @@ export default function ScheduleForm({
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
-        const selectedBranch = findBranch(values.branchId);
-        const selectedProgram = findProgram(values.programId);
-        const selectedCoach = findCoach(values.coachId);
-        const selectedFacility = findFacility(values.facilityId);
+        const selectedBranch = findBranch(branchOptions, values.branchId);
+        const selectedProgram = findProgram(programOptions, values.programId);
+        const selectedCoach = findCoach(coachOptions, values.coachId);
+        const selectedFacility = findFacility(facilityOptions, values.facilityId);
 
         const payload: ScheduleFormPayload = {
             title: values.title.trim(),
@@ -514,6 +630,7 @@ export default function ScheduleForm({
                 <div className="grid gap-5 md:grid-cols-2">
                     <FormSelect
                         label={t('scheduleForm.fields.program')}
+                        disabled={isLoadingOptions}
                         value={values.programId}
                         onChange={handleProgramChange}
                         options={programOptions.map((program) => ({
@@ -547,6 +664,7 @@ export default function ScheduleForm({
 
                     <FormSelect
                         label={t('scheduleForm.fields.branch')}
+                        disabled={isLoadingOptions}
                         value={values.branchId}
                         onChange={handleBranchChange}
                         options={branchOptions.map((branch) => ({
@@ -558,6 +676,7 @@ export default function ScheduleForm({
 
                     <FormSelect
                         label={t('scheduleForm.fields.coach')}
+                        disabled={isLoadingOptions}
                         value={values.coachId}
                         onChange={handleCoachChange}
                         options={coachOptions.map((coach) => ({
@@ -569,6 +688,7 @@ export default function ScheduleForm({
 
                     <FormSelect
                         label={t('scheduleForm.fields.facility')}
+                        disabled={isLoadingOptions}
                         value={values.facilityId}
                         onChange={handleFacilityChange}
                         options={facilityOptions.map((facility) => ({
@@ -784,6 +904,7 @@ interface FormSelectProps {
         label: string;
     }[];
     required?: boolean;
+    disabled?: boolean;
     onChange: (value: string) => void;
 }
 
@@ -792,6 +913,7 @@ function FormSelect({
     value,
     options,
     required = false,
+    disabled = false,
     onChange,
 }: FormSelectProps) {
     return (
@@ -804,6 +926,7 @@ function FormSelect({
             <select
                 value={value}
                 required={required}
+                disabled={disabled}
                 onChange={(event) => onChange(event.target.value)}
                 className="h-12 w-full rounded-2xl border border-border bg-background px-4 text-sm font-semibold outline-none transition focus:border-brand-blue focus:ring-4 focus:ring-brand-blue/10 dark:focus:border-brand-yellow dark:focus:ring-brand-yellow/10"
             >
