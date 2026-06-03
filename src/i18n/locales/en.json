@@ -2192,7 +2192,8 @@
       "messages": "Messages",
       "profileSettings": "Profile Settings",
       "myChildren": "My Children",
-      "makeUpRequest": "Make-up Request"
+      "makeUpRequest": "Make-up Request",
+      "coach-requests": "Coach Requests"
     },
     "roles": {
       "admin": "Administrator",

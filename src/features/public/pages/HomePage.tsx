@@ -1,3 +1,4 @@
+import { useSiteSettings } from '@/features/settings/hooks/use-site-settings';
 import { loadPublicHomeContent, publicFallbackContent } from '@/features/public/services/public-data.service';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -66,6 +67,7 @@ const trainingImages = [
 export default function HomePage() {
   const { i18n } = useTranslation();
   const isArabic = i18n.language?.startsWith('ar');
+  const { settings } = useSiteSettings();
   const [publicContent, setPublicContent] = useState(publicFallbackContent);
 
   useEffect(() => {
@@ -502,30 +504,48 @@ export default function HomePage() {
     };
   }, [isArabic]);
 
+  const displayContent = useMemo(() => ({
+    ...content,
+    hero: {
+      ...content.hero,
+      title: settings.publicWebsite.heroTitle || content.hero.title,
+      description: settings.publicWebsite.heroSubtitle || content.hero.description,
+    },
+    contact: {
+      ...content.contact,
+      phone: settings.contact.phone || content.contact.phone,
+      email: settings.contact.email || content.contact.email,
+      address: [settings.contact.address, settings.contact.city, settings.contact.country]
+        .filter(Boolean)
+        .join(', ') || content.contact.address,
+    },
+  }), [content, settings]);
+
+  const whatsappDigits = settings.contact.whatsapp.replace(/[^\d]/g, '');
   const socials: SocialItem[] = [
     {
       label: 'TikTok',
-      href: 'https://l.instagram.com/?u=https%3A%2F%2Fwww.tiktok.com%2F%40aspirex.sports.ae%3F_r%3D1%26_t%3DZS-95fHvA1XfzY%26fbclid%3DPAZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQPOTM2NjE5NzQzMzkyNDU5AAGnH7kmJCHSK1Wp_xEjGpOWOpCchYgMlFGOOuvB96Afun3-lCJs7Hmni8jFwMA_aem_4Whb_MawQJly8pb9UAyZZQ&e=AUBj81gTIaZvVg7DZUc-f8A5sfd3byJhSr4skpgVpcStY5gwzHWe_IBdLyvJ7t12RoLBCMECgvqxKusIk0AVYqHB9-xRbJ6_scJ2yyAV5KxhvyjZlyOQOU7BspuUJMWtcAbgpCU',
+      href: settings.social.tiktokUrl,
       icon: Music2,
     },
     {
       label: 'Instagram',
-      href: 'https://www.instagram.com/aspirexsportsacademy/?hl=en',
+      href: settings.social.instagramUrl,
       icon: Instagram,
     },
     {
       label: 'Facebook',
-      href: 'https://www.facebook.com/profile.php?id=61583164192321',
+      href: settings.social.facebookUrl,
       icon: Facebook,
     },
     {
       label: 'WhatsApp',
-      href: 'https://l.instagram.com/?u=https%3A%2F%2Fwa.me%2F971503310514%3Ftext%3DHello%2BI%2Bwant%2Bto%2Bbook%2Ba%2Btrial%2Bsession%2Bfor%2BAspireX%26utm_source%3Dig%26utm_medium%3Dsocial%26utm_content%3Dlink_in_bio%26fbclid%3DPAZXh0bgNhZW0CMTEAc3J0YwZhcHBfaWQPOTM2NjE5NzQzMzkyNDU5AAGnjQ7U0WcI3YHpa1h5CwtW9P-9In081TAQOMI7QaQplvmTT_NOByNrSyKPPZQ_aem_q6LQB1LuJnpVGWmo87fYeg&e=AUCISwWQzn4IfUWxZnJ3k4OHtLUkV-nBAV6kK9y6oRgQST9P2P-mH7ZZIbHK3z8K8-Btzzo14U3wgNy2MEWp25FIaHGaSnrw6U--nlKArwMFBpFmyzB9aWjsXhHaqK_QVWPP0Fs',
+      href: whatsappDigits ? `https://wa.me/${whatsappDigits}` : '',
       icon: MessageCircle,
     },
-  ];
+  ].filter((item) => item.href);
 
-  const resolvedKpis = publicContent.kpis.length > 0 ? publicContent.kpis : content.kpis;
+  const resolvedKpis = publicContent.kpis.length > 0 ? publicContent.kpis : displayContent.kpis;
   const resolvedPrograms: ProgramItem[] =
     publicContent.programs.length > 0
       ? publicContent.programs.map((program, index) => ({
@@ -536,9 +556,9 @@ export default function HomePage() {
         icon: [Trophy, Waves, Dumbbell][index % 3],
         image: program.image || trainingImages[index % trainingImages.length],
       }))
-      : content.programs;
+      : displayContent.programs;
   const resolvedBranches =
-    publicContent.branches.length > 0 ? publicContent.branches : content.branches;
+    publicContent.branches.length > 0 ? publicContent.branches : displayContent.branches;
   const resolvedGallery =
     publicContent.gallery.length > 0
       ? publicContent.gallery.map((item, index) => ({
@@ -546,7 +566,7 @@ export default function HomePage() {
         subtitle: item.subtitle,
         image: item.image || trainingImages[index % trainingImages.length],
       }))
-      : content.gallery;
+      : displayContent.gallery;
 
   return (
     <main className="relative isolate overflow-hidden text-white">
@@ -567,15 +587,15 @@ export default function HomePage() {
               <div className="max-w-4xl">
                 <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-brand-yellow shadow-xl ring-1 ring-white/15 backdrop-blur-2xl">
                   <Sparkles className="h-4 w-4" />
-                  {content.hero.badge}
+                  {displayContent.hero.badge}
                 </div>
 
                 <h1 className="max-w-2xl text-2xl font-black leading-tight tracking-tight text-white drop-shadow-2xl sm:text-4xl lg:text-5xl xl:text-5xl">
-                  {content.hero.title}
+                  {displayContent.hero.title}
                 </h1>
 
                 <p className="mt-5 max-w-xl text-sm leading-7 text-white/82 sm:text-base">
-                  {content.hero.description}
+                  {displayContent.hero.description}
                 </p>
 
                 <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -583,7 +603,7 @@ export default function HomePage() {
                     to="/book-trial"
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-yellow px-7 py-4 text-sm font-black text-brand-blue shadow-2xl transition hover:-translate-y-1 hover:bg-white"
                   >
-                    {content.hero.primary}
+                    {displayContent.hero.primary}
                     <ArrowRight className="h-4 w-4 rtl:rotate-180" />
                   </Link>
 
@@ -591,14 +611,14 @@ export default function HomePage() {
                     to="/programs"
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-white/10 px-7 py-4 text-sm font-black text-white shadow-xl ring-1 ring-white/20 backdrop-blur-2xl transition hover:-translate-y-1 hover:bg-white/20"
                   >
-                    {content.hero.secondary}
+                    {displayContent.hero.secondary}
                     <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                   </Link>
                 </div>
 
                 <div className="mt-7 flex items-start gap-3 text-sm font-bold text-white/75">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-yellow" />
-                  {content.hero.trust}
+                  {displayContent.hero.trust}
                 </div>
               </div>
             </ScrollReveal>
@@ -613,10 +633,10 @@ export default function HomePage() {
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <p className="text-xs font-black uppercase tracking-[0.22em] text-brand-yellow">
-                          {content.hero.metricSubtitle}
+                          {displayContent.hero.metricSubtitle}
                         </p>
                         <h2 className="mt-2 text-2xl font-black">
-                          {content.hero.metricTitle}
+                          {displayContent.hero.metricTitle}
                         </h2>
                       </div>
 
@@ -634,7 +654,7 @@ export default function HomePage() {
 
                     <div className="mt-6 rounded-3xl bg-white/8 p-5 text-white shadow-lg ring-1 ring-white/10">
                       <div className="mb-4 flex items-center justify-between">
-                        <p className="text-sm font-black">{content.hero.growth}</p>
+                        <p className="text-sm font-black">{displayContent.hero.growth}</p>
                         <p className="text-sm font-black text-brand-yellow">+18.4%</p>
                       </div>
 
@@ -657,9 +677,9 @@ export default function HomePage() {
                       <Award className="h-6 w-6" />
                     </div>
                     <div>
-                      <p className="text-sm font-black">{content.hero.pathway}</p>
+                      <p className="text-sm font-black">{displayContent.hero.pathway}</p>
                       <p className="text-xs font-bold text-white/60">
-                        {content.hero.pathwayText}
+                        {displayContent.hero.pathwayText}
                       </p>
                     </div>
                   </div>
@@ -691,16 +711,16 @@ export default function HomePage() {
             <GlassPanel>
               <div className="grid items-center gap-10 lg:grid-cols-[0.95fr_1.05fr]">
                 <div>
-                  <SectionEyebrow>{content.about.eyebrow}</SectionEyebrow>
+                  <SectionEyebrow>{displayContent.about.eyebrow}</SectionEyebrow>
                   <h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-5xl">
-                    {content.about.title}
+                    {displayContent.about.title}
                   </h2>
                   <p className="mt-5 text-base leading-8 text-white/72 sm:text-lg">
-                    {content.about.description}
+                    {displayContent.about.description}
                   </p>
 
                   <div className="mt-7 grid gap-3 sm:grid-cols-2">
-                    {content.about.points.map((point) => (
+                    {displayContent.about.points.map((point) => (
                       <div
                         key={point}
                         className="flex items-center gap-3 rounded-2xl bg-white/8 p-4 shadow-sm ring-1 ring-white/10 backdrop-blur-xl"
@@ -734,9 +754,9 @@ export default function HomePage() {
       </SectionBlock>
 
       <SectionHeader
-        eyebrow={content.programsHeader.eyebrow}
-        title={content.programsHeader.title}
-        description={content.programsHeader.description}
+        eyebrow={displayContent.programsHeader.eyebrow}
+        title={displayContent.programsHeader.title}
+        description={displayContent.programsHeader.description}
       />
 
       <SectionBlock compact>
@@ -746,7 +766,7 @@ export default function HomePage() {
               <ScrollReveal key={program.title} delay={index * 100}>
                 <ProgramCard
                   program={program}
-                  linkLabel={content.common.viewProgram}
+                  linkLabel={displayContent.common.viewProgram}
                 />
               </ScrollReveal>
             ))}
@@ -760,20 +780,20 @@ export default function HomePage() {
             <div className="grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr]">
               <ScrollReveal>
                 <div>
-                  <SectionEyebrow>{content.why.eyebrow}</SectionEyebrow>
+                  <SectionEyebrow>{displayContent.why.eyebrow}</SectionEyebrow>
 
                   <h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-5xl">
-                    {content.why.title}
+                    {displayContent.why.title}
                   </h2>
 
                   <p className="mt-5 text-base leading-8 text-white/75">
-                    {content.why.description}
+                    {displayContent.why.description}
                   </p>
                 </div>
               </ScrollReveal>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                {content.features.map((feature, index) => (
+                {displayContent.features.map((feature, index) => (
                   <ScrollReveal key={feature.title} delay={index * 90}>
                     <FeatureCard feature={feature} />
                   </ScrollReveal>
@@ -785,9 +805,9 @@ export default function HomePage() {
       </SectionBlock>
 
       <SectionHeader
-        eyebrow={content.galleryHeader.eyebrow}
-        title={content.galleryHeader.title}
-        description={content.galleryHeader.description}
+        eyebrow={displayContent.galleryHeader.eyebrow}
+        title={displayContent.galleryHeader.title}
+        description={displayContent.galleryHeader.description}
       />
 
       <SectionBlock compact>
@@ -822,14 +842,14 @@ export default function HomePage() {
           <ScrollReveal>
             <GlassPanel>
               <div className="mb-8 max-w-3xl">
-                <SectionEyebrow>{content.journey.eyebrow}</SectionEyebrow>
+                <SectionEyebrow>{displayContent.journey.eyebrow}</SectionEyebrow>
                 <h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-4xl">
-                  {content.journey.title}
+                  {displayContent.journey.title}
                 </h2>
               </div>
 
               <div className="grid gap-5 md:grid-cols-4">
-                {content.journey.steps.map((step, index) => (
+                {displayContent.journey.steps.map((step, index) => (
                   <div
                     key={step.title}
                     className="relative rounded-[2rem] bg-white/8 p-5 ring-1 ring-white/10 backdrop-blur-xl"
@@ -850,9 +870,9 @@ export default function HomePage() {
       </SectionBlock>
 
       <SectionHeader
-        eyebrow={content.branchesHeader.eyebrow}
-        title={content.branchesHeader.title}
-        description={content.branchesHeader.description}
+        eyebrow={displayContent.branchesHeader.eyebrow}
+        title={displayContent.branchesHeader.title}
+        description={displayContent.branchesHeader.description}
       />
 
       <SectionBlock compact>
@@ -873,7 +893,7 @@ export default function HomePage() {
 
                   <div className="mt-5 rounded-2xl bg-white/8 p-4 ring-1 ring-white/10">
                     <p className="text-xs font-bold text-white/50">
-                      {content.common.trainingDays}
+                      {displayContent.common.trainingDays}
                     </p>
                     <p className="mt-1 text-sm font-black text-white">
                       {branch.schedule}
@@ -887,8 +907,8 @@ export default function HomePage() {
       </SectionBlock>
 
       <SectionHeader
-        eyebrow={content.portals.eyebrow}
-        title={content.portals.title}
+        eyebrow={displayContent.portals.eyebrow}
+        title={displayContent.portals.title}
         description=""
       />
 
@@ -898,27 +918,27 @@ export default function HomePage() {
             <ScrollReveal>
               <PortalCard
                 icon={Users}
-                title={content.portals.parent.title}
-                description={content.portals.parent.description}
-                items={content.portals.parent.items}
+                title={displayContent.portals.parent.title}
+                description={displayContent.portals.parent.description}
+                items={displayContent.portals.parent.items}
               />
             </ScrollReveal>
 
             <ScrollReveal delay={100}>
               <PortalCard
                 icon={Medal}
-                title={content.portals.coach.title}
-                description={content.portals.coach.description}
-                items={content.portals.coach.items}
+                title={displayContent.portals.coach.title}
+                description={displayContent.portals.coach.description}
+                items={displayContent.portals.coach.items}
               />
             </ScrollReveal>
 
             <ScrollReveal delay={200}>
               <PortalCard
                 icon={BarChart3}
-                title={content.portals.admin.title}
-                description={content.portals.admin.description}
-                items={content.portals.admin.items}
+                title={displayContent.portals.admin.title}
+                description={displayContent.portals.admin.description}
+                items={displayContent.portals.admin.items}
               />
             </ScrollReveal>
           </div>
@@ -932,28 +952,28 @@ export default function HomePage() {
               <div className="grid gap-10 lg:grid-cols-[1fr_0.9fr]">
                 <div>
                   <p className="mb-4 inline-flex rounded-full bg-brand-yellow px-4 py-2 text-sm font-black text-brand-blue">
-                    {content.contact.eyebrow}
+                    {displayContent.contact.eyebrow}
                   </p>
 
                   <h2 className="text-3xl font-black tracking-tight sm:text-5xl">
-                    {content.contact.title}
+                    {displayContent.contact.title}
                   </h2>
 
                   <p className="mt-5 max-w-2xl text-base leading-8 text-white/75">
-                    {content.contact.description}
+                    {displayContent.contact.description}
                   </p>
 
                   <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                    <ContactInfo icon={MessageCircle} label={content.contact.phone} />
-                    <ContactInfo icon={Globe2} label={content.contact.email} />
-                    <ContactInfo icon={MapPin} label={content.contact.address} />
-                    <ContactInfo icon={Clock} label={content.common.supportHours} />
+                    <ContactInfo icon={MessageCircle} label={displayContent.contact.phone} />
+                    <ContactInfo icon={Globe2} label={displayContent.contact.email} />
+                    <ContactInfo icon={MapPin} label={displayContent.contact.address} />
+                    <ContactInfo icon={Clock} label={displayContent.common.supportHours} />
                   </div>
                 </div>
 
                 <div className="rounded-[2rem] bg-white/10 p-5 shadow-xl ring-1 ring-white/10 backdrop-blur-xl sm:p-6">
                   <h3 className="text-2xl font-black">
-                    {content.contact.socialTitle}
+                    {displayContent.contact.socialTitle}
                   </h3>
 
                   <div className="mt-5 grid gap-3">
@@ -987,7 +1007,7 @@ export default function HomePage() {
                     className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-yellow px-7 py-4 text-sm font-black text-brand-blue transition hover:-translate-y-1 hover:bg-white"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    {content.contact.whatsapp}
+                    {displayContent.contact.whatsapp}
                   </a>
                 </div>
               </div>

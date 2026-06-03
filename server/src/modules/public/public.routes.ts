@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../utils/async-handler.js';
 import * as controller from './public.controller.js';
+import * as branchesController from '../branches/branches.controller.js';
 
 const router = Router();
 
 router.get('/academy-summary', asyncHandler(controller.academySummary));
 router.get('/home', asyncHandler(controller.home));
 router.get('/about', asyncHandler(controller.about));
+router.get('/branches', branchesController.list);
 router.get('/programs', asyncHandler(controller.programs));
 router.get('/programs/:programId', asyncHandler(controller.programDetails));
 router.get('/coaches', asyncHandler(controller.coaches));

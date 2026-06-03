@@ -141,6 +141,25 @@ function PublicHeader() {
   const displayName = useMemo(() => getDisplayName(currentUser), [currentUser]);
   const userInitials = useMemo(() => getUserInitials(currentUser), [currentUser]);
 
+  const userAvatarUrl = useMemo(() => {
+    const value = currentUser?.avatarUrl;
+
+    if (!value) return "";
+
+    if (
+      value.startsWith("data:") ||
+      value.startsWith("http://") ||
+      value.startsWith("https://")
+    ) {
+      return value;
+    }
+
+    const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api";
+    const origin = String(apiUrl).replace(/\/api\/?$/, "");
+
+    return `${origin}${value.startsWith("/") ? value : `/${value}`}`;
+  }, [currentUser?.avatarUrl]);
+
   const roleLabel = currentUser ? getRoleLabel(currentUser.role) : "Guest";
   const isPendingCoach =
     (currentUser?.role === "guest" || currentUser?.role === "coach") && currentUser?.status === "TRIAL";
@@ -387,8 +406,16 @@ function PublicHeader() {
                   className="group inline-flex items-center gap-3 rounded-full border border-brand-blue/10 bg-white/85 py-1.5 pe-3 ps-1.5 shadow-sm ring-1 ring-brand-blue/5 transition hover:-translate-y-0.5 hover:border-brand-yellow/60 hover:shadow-[0_14px_28px_rgba(0,18,155,0.12)] dark:border-white/10 dark:bg-white/8 dark:ring-white/10"
                   aria-expanded={isAccountOpen}
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-blue text-sm font-black uppercase text-white ring-2 ring-brand-yellow/70 dark:bg-brand-yellow dark:text-brand-blue">
-                    {userInitials}
+                  <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-brand-blue text-sm font-black uppercase text-white ring-2 ring-brand-yellow/70 dark:bg-brand-yellow dark:text-brand-blue">
+                    {userAvatarUrl ? (
+                      <img
+                        src={userAvatarUrl}
+                        alt={displayName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      userInitials
+                    )}
                   </span>
 
                   <span className="min-w-0 text-start">
@@ -423,6 +450,7 @@ function PublicHeader() {
                         displayName={displayName}
                         roleLabel={effectiveRoleLabel}
                         initials={userInitials}
+                        avatarUrl={userAvatarUrl}
                         portalLabel={portalLabel}
                         isPendingCoach={isPendingCoach}
                         portalPath={portalPath}
@@ -469,11 +497,19 @@ function PublicHeader() {
               <button
                 type="button"
                 onClick={() => setIsAccountOpen((value) => !value)}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-blue text-xs font-black uppercase text-white ring-2 ring-brand-yellow/70 dark:bg-brand-yellow dark:text-brand-blue"
+                className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-brand-blue text-xs font-black uppercase text-white ring-2 ring-brand-yellow/70 dark:bg-brand-yellow dark:text-brand-blue"
                 aria-label="Account menu"
                 aria-expanded={isAccountOpen}
               >
-                {userInitials}
+                {userAvatarUrl ? (
+                  <img
+                    src={userAvatarUrl}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  userInitials
+                )}
               </button>
             ) : (
               <Link
@@ -512,6 +548,7 @@ function PublicHeader() {
                 displayName={displayName}
                 roleLabel={effectiveRoleLabel}
                 initials={userInitials}
+                avatarUrl={userAvatarUrl}
                 portalLabel={portalLabel}
                 isPendingCoach={isPendingCoach}
                 portalPath={portalPath}
@@ -529,8 +566,16 @@ function PublicHeader() {
               {isAuthenticated && currentUser ? (
                 <div className="mb-2 rounded-3xl border border-border bg-card p-4 dark:border-white/10 dark:bg-white/8">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-blue text-sm font-black uppercase text-white ring-2 ring-brand-yellow/70 dark:bg-brand-yellow dark:text-brand-blue">
-                      {userInitials}
+                    <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-brand-blue text-sm font-black uppercase text-white ring-2 ring-brand-yellow/70 dark:bg-brand-yellow dark:text-brand-blue">
+                      {userAvatarUrl ? (
+                        <img
+                          src={userAvatarUrl}
+                          alt={displayName}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        userInitials
+                      )}
                     </div>
 
                     <div className="min-w-0">
@@ -665,6 +710,7 @@ interface AccountDropdownProps {
   displayName: string;
   roleLabel: string;
   initials: string;
+  avatarUrl?: string | null;
   portalLabel: string;
   isPendingCoach?: boolean;
   portalPath: string;
@@ -678,6 +724,7 @@ function AccountDropdown({
   displayName,
   roleLabel,
   initials,
+  avatarUrl,
   portalLabel,
   isPendingCoach = false,
   portalPath,
@@ -689,8 +736,16 @@ function AccountDropdown({
     <div className="w-[320px] overflow-hidden rounded-[1.7rem] border border-brand-blue/10 bg-white/95 p-2 shadow-[0_28px_80px_rgba(0,18,155,0.22)] ring-1 ring-brand-blue/10 backdrop-blur-2xl dark:border-white/10 dark:bg-[#070d1f]/95 dark:ring-white/10">
       <div className="rounded-[1.35rem] bg-gradient-to-br from-brand-blue/[0.08] via-white to-brand-yellow/[0.18] p-4 dark:from-white/[0.08] dark:via-white/[0.04] dark:to-brand-yellow/[0.10]">
         <div className="flex items-center gap-3">
-          <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-2xl bg-brand-yellow text-sm font-black uppercase text-brand-blue shadow-[0_14px_32px_rgba(255,212,0,0.28)] ring-2 ring-white/80 dark:ring-white/10">
-            {initials}
+          <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-sm font-black uppercase text-brand-blue shadow-[0_14px_32px_rgba(255,212,0,0.28)] ring-2 ring-white/80 dark:ring-white/10">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={displayName}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              initials
+            )}
           </div>
 
           <div className="min-w-0">

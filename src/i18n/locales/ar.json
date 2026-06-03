@@ -2285,7 +2285,8 @@
       "messages": "الرسائل",
       "profileSettings": "إعدادات الملف الشخصي",
       "myChildren": "أبنائي",
-      "makeUpRequest": "طلب حصة تعويضية"
+      "makeUpRequest": "طلب حصة تعويضية",
+      "coach-requests": "طلبات المدربين"
     },
     "roles": {
       "admin": "مدير النظام",

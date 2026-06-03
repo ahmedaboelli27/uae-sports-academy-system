@@ -27,8 +27,11 @@
     --brand: 173 80% 32%;
     --brand-foreground: 0 0% 100%;
     --brand-blue: #00129b;
+    --brand-blue-rgb: 0 18 155;
     --brand-blue-dark: #000b73;
+    --brand-blue-dark-rgb: 0 11 115;
     --brand-yellow: #ffd400;
+    --brand-yellow-rgb: 255 212 0;
     --brand-gray: #5f6368;
     --brand-dark: #050816;
 
@@ -89,4 +92,45 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffd400, #1238ff);
+  border-radius: 999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #fff2a3, #2450ff);
+}
+/* App scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #ffd400 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #ffd400;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #0038ff;
 }

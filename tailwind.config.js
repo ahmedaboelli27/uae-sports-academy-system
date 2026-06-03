@@ -50,9 +50,9 @@ export default {
           DEFAULT: 'hsl(var(--brand))',
           foreground: 'hsl(var(--brand-foreground))',
 
-          blue: '#00129B',
-          'blue-dark': '#000B73',
-          yellow: '#FFD400',
+          blue: 'rgb(var(--brand-blue-rgb, 0 18 155) / <alpha-value>)',
+          'blue-dark': 'rgb(var(--brand-blue-dark-rgb, 0 11 115) / <alpha-value>)',
+          yellow: 'rgb(var(--brand-yellow-rgb, 255 212 0) / <alpha-value>)',
           gray: '#5F6368',
           dark: '#050816',
           navy: '#070B2D',

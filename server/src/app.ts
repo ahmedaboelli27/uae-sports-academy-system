@@ -9,7 +9,9 @@ import { sendSuccess } from './utils/api-response.js';
 
 import authRoutes from './modules/auth/auth.routes.js';
 import studentsRoutes from './modules/students/students.routes.js';
+import coachStudentsRoutes from './modules/students/coach-students.routes.js';
 import parentsRoutes from './modules/parents/parents.routes.js';
+import childRegistrationRequestsRoutes from './modules/child-registration-requests/child-registration-requests.routes.js';
 import coachesRoutes from './modules/coaches/coaches.routes.js';
 import branchesRoutes from './modules/branches/branches.routes.js';
 import programsRoutes from './modules/programs/programs.routes.js';
@@ -45,6 +47,7 @@ export function createApp() {
   adminRouter.use('/dashboard', dashboardRoutes);
   adminRouter.use('/students', studentsRoutes);
   adminRouter.use('/parents', parentsRoutes);
+  adminRouter.use('/child-registration-requests', childRegistrationRequestsRoutes);
   adminRouter.use('/coaches', coachesRoutes);
   adminRouter.use('/branches', branchesRoutes);
   adminRouter.use('/programs', programsRoutes);
@@ -54,6 +57,8 @@ export function createApp() {
   adminRouter.use('/reports', reportsRoutes);
   adminRouter.use('/users', usersRoutes);
 
+  app.use('/api/parent/child-registration-requests', authMiddleware, childRegistrationRequestsRoutes);
+  app.use('/api/coach/students', authMiddleware, coachStudentsRoutes);
   app.use('/api/admin', adminRouter);
 
   app.use(notFoundMiddleware);

@@ -79,7 +79,7 @@ function BrandLogo({
                                 : "text-brand-gray dark:text-slate-300",
                         )}
                     >
-                        Sports Academy
+                        {resolvedAcademyName}
                     </p>
                 </div>
             )}
