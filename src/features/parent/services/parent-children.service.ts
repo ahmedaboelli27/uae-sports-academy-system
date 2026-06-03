@@ -1,5 +1,5 @@
 import { ENDPOINTS } from '@/services/api/endpoints';
-import { deleteJson, getJson } from '@/services/api/http';
+import { deleteJson, getJson, patchJson } from '@/services/api/http';
 
 export interface ParentPortalChild {
     id: string;
@@ -9,7 +9,8 @@ export interface ParentPortalChild {
     dateOfBirth: string;
     gender: string | null;
     status: string;
-    medicalNotes: string | null;
+    photoUrl: string | null;
+  medicalNotes: string | null;
     branch?: { id: string; name?: string; branchName?: string } | null;
     program?: { id: string; name?: string; title?: string } | null;
     subscriptions?: Array<{
@@ -93,6 +94,27 @@ export async function removeParentChild(childId: string) {
             status: string;
         }
     >(ENDPOINTS.parent.children.detail(childId));
+
+    return unwrap(response);
+}
+
+export interface UpdateParentChildPayload {
+    firstName?: string;
+    lastName?: string;
+    dateOfBirth?: string;
+    gender?: 'MALE' | 'FEMALE';
+    photoUrl?: string | null;
+    medicalNotes?: string | null;
+}
+
+export async function updateParentChild(
+    childId: string,
+    payload: UpdateParentChildPayload,
+) {
+    const response = await patchJson<
+        ApiSuccess<ParentPortalDetailResponse> | ParentPortalDetailResponse,
+        UpdateParentChildPayload
+    >(ENDPOINTS.parent.children.detail(childId), payload);
 
     return unwrap(response);
 }
