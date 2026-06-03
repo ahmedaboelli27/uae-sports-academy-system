@@ -1,9 +1,11 @@
 import {
+    Body,
     Controller,
     Delete,
     Get,
     Inject,
     Param,
+    Patch,
     UseGuards,
 } from '@nestjs/common';
 
@@ -46,6 +48,23 @@ export class ParentPortalController {
     ) {
         const result = await this.parentPortalService.getChildById(user, childId);
         return success(result, 'Child loaded');
+    }
+
+    @Patch('children/:childId')
+    async updateChild(
+        @CurrentUser() user: AuthenticatedUser,
+        @Param('childId') childId: string,
+        @Body() body: {
+            firstName?: string;
+            lastName?: string;
+            dateOfBirth?: string;
+            gender?: 'MALE' | 'FEMALE';
+            photoUrl?: string | null;
+            medicalNotes?: string | null;
+        },
+    ) {
+        const result = await this.parentPortalService.updateChild(user, childId, body);
+        return success(result, 'Child updated');
     }
 
     @Delete('children/:childId')

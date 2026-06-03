@@ -11,6 +11,17 @@ export async function list(req: Request, res: Response) {
   return sendPaginated(res, items, meta);
 }
 
+export async function listCoachStudents(req: Request, res: Response) {
+  const userId = req.auth?.userId ?? req.user?.id;
+
+  if (!userId) {
+    throw new Error('Authenticated user id was not found');
+  }
+
+  const items = await studentsService.getStudentsByCoachUserId(userId);
+  return sendSuccess(res, items, 'Coach students loaded');
+}
+
 export async function getById(req: Request, res: Response) {
   const item = await studentsService.getStudentById(paramId(req.params.id));
   return sendSuccess(res, item);

@@ -17,6 +17,18 @@ import type {
   CreateCoachRequestDto,
 } from "@/features/admin/coaches/types/coaches.dto";
 
+function toDateInputValue(value?: string | null) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value.slice(0, 10);
+  }
+
+  return date.toISOString().slice(0, 10);
+}
+
 export default function CoachEditPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -199,6 +211,7 @@ export default function CoachEditPage() {
           submitLabel={t("coachEditPage.submitLabel")}
           initialValues={{
             fullName: coach.fullName,
+            avatarUrl: coach.avatarUrl ?? "",
             gender: coach.gender,
 
             phone: coach.phone,
@@ -214,7 +227,7 @@ export default function CoachEditPage() {
             availabilityStatus: coach.availabilityStatus,
 
             nationality: coach.nationality ?? "",
-            dateOfBirth: coach.dateOfBirth ?? "",
+            dateOfBirth: toDateInputValue(coach.dateOfBirth),
 
             address: coach.address ?? "",
             emergencyContactName: coach.emergencyContactName ?? "",

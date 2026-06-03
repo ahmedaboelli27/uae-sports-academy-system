@@ -31,7 +31,7 @@ export async function listStudents(query: ListQuery) {
       where,
       ...paginateSkip(page, limit),
       orderBy: { createdAt: 'desc' },
-      include: { parent: true, branch: true, program: true },
+      include: { parent: { include: { user: true } }, branch: true, program: true, coach: { include: { user: true } } },
     }),
     prisma.student.count({ where }),
   ]);
@@ -42,7 +42,7 @@ export async function listStudents(query: ListQuery) {
 export async function getStudentById(id: string) {
   const student = await prisma.student.findFirst({
     where: { id, ...notDeleted() },
-    include: { parent: true, branch: true, program: true },
+    include: { parent: { include: { user: true } }, branch: true, program: true, coach: { include: { user: true } } },
   });
 
   if (!student) throw ApiError.notFound('Student not found');
@@ -60,6 +60,8 @@ export async function createStudent(input: CreateInput) {
       parentId: input.parentId,
       branchId: input.branchId ?? null,
       programId: input.programId ?? null,
+      coachId: input.coachId ?? null,
+      skillLevel: input.skillLevel ?? 'beginner',
       firstName: input.firstName,
       lastName: input.lastName,
       dateOfBirth: new Date(input.dateOfBirth),
@@ -67,29 +69,100 @@ export async function createStudent(input: CreateInput) {
       status: input.status,
       medicalNotes: input.medicalNotes ?? null,
     },
-    include: { parent: true, branch: true, program: true },
+    include: { parent: { include: { user: true } }, branch: true, program: true, coach: { include: { user: true } } },
   });
 }
 
 export async function updateStudent(id: string, input: UpdateInput) {
-  await getStudentById(id);
+  const currentStudent = await getStudentById(id);
 
-  return prisma.student.update({
-    where: { id },
-    data: {
-      ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
-      ...(input.branchId !== undefined ? { branchId: input.branchId } : {}),
-      ...(input.programId !== undefined ? { programId: input.programId } : {}),
-      ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
-      ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
-      ...(input.dateOfBirth !== undefined
-        ? { dateOfBirth: new Date(input.dateOfBirth) }
-        : {}),
-      ...(input.gender !== undefined ? { gender: input.gender } : {}),
-      ...(input.status !== undefined ? { status: input.status } : {}),
-      ...(input.medicalNotes !== undefined ? { medicalNotes: input.medicalNotes } : {}),
+  return prisma.$transaction(async (tx) => {
+    const targetParentId = input.parentId ?? currentStudent.parentId;
+
+    const parent = targetParentId
+      ? await tx.parent.findFirst({
+        where: { id: targetParentId, deletedAt: null },
+        include: { user: true },
+      })
+      : null;
+
+    if (parent?.userId) {
+      const parentName = 'parentName' in input ? String(input.parentName ?? '').trim() : '';
+      const nameParts = parentName.split(/\s+/).filter(Boolean);
+      const firstName = nameParts.shift();
+      const lastName = nameParts.join(' ');
+
+      await tx.user.update({
+        where: { id: parent.userId },
+        data: {
+          ...(firstName ? { firstName } : {}),
+          ...(lastName ? { lastName } : {}),
+          ...('parentPhone' in input && input.parentPhone !== undefined
+            ? { phone: input.parentPhone || null }
+            : {}),
+          ...('parentEmail' in input && input.parentEmail !== undefined
+            ? { email: String(input.parentEmail).toLowerCase() }
+            : {}),
+        },
+      });
+    }
+
+    return tx.student.update({
+      where: { id },
+      data: {
+        ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+        ...(input.branchId !== undefined ? { branchId: input.branchId } : {}),
+        ...(input.programId !== undefined ? { programId: input.programId } : {}),
+        ...(input.coachId !== undefined ? { coachId: input.coachId || null } : {}),
+        ...(input.skillLevel !== undefined ? { skillLevel: input.skillLevel || 'beginner' } : {}),
+        ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
+        ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
+        ...(input.dateOfBirth !== undefined
+          ? { dateOfBirth: new Date(input.dateOfBirth) }
+          : {}),
+        ...(input.gender !== undefined ? { gender: input.gender } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.medicalNotes !== undefined ? { medicalNotes: input.medicalNotes } : {}),
+      },
+      include: { parent: { include: { user: true } }, branch: true, program: true, coach: { include: { user: true } } },
+    });
+  });
+}
+
+export async function getStudentsByCoachUserId(userId: string) {
+  const coach = await prisma.coach.findFirst({
+    where: {
+      userId,
+      deletedAt: null,
     },
-    include: { parent: true, branch: true, program: true },
+  });
+
+  if (!coach) {
+    throw ApiError.notFound('Coach not found');
+  }
+
+  return prisma.student.findMany({
+    where: {
+      coachId: coach.id,
+      deletedAt: null,
+    },
+    include: {
+      parent: {
+        include: {
+          user: true,
+        },
+      },
+      branch: true,
+      program: true,
+      coach: {
+        include: {
+          user: true,
+        },
+      },
+    },
+    orderBy: {
+      firstName: 'asc',
+    },
   });
 }
 

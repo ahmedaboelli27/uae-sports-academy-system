@@ -13,6 +13,11 @@ import {
 import { FormEvent, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { getBranchesList } from "@/features/admin/branches/services/branches.service";
+import { getProgramsList } from "@/features/admin/programs/services/programs.service";
+import { ENDPOINTS } from "@/services/api/endpoints";
+import { getJson } from "@/services/api/http";
+
 import type {
     CreateStudentRequestDto,
     Gender,
@@ -56,7 +61,8 @@ interface StudentFormProps {
 
 interface SelectOption {
     value: string;
-    labelKey: string;
+    labelKey?: string;
+    label?: string;
 }
 
 const defaultFormValues: StudentFormValues = {
@@ -191,9 +197,66 @@ export default function StudentForm({
         buildInitialValues(initialValues),
     );
 
+    const [realProgramOptions, setRealProgramOptions] = useState<SelectOption[]>([]);
+    const [realBranchOptions, setRealBranchOptions] = useState<SelectOption[]>([]);
+    const [realCoachOptions, setRealCoachOptions] = useState<SelectOption[]>([]);
+
     useEffect(() => {
         setValues(buildInitialValues(initialValues));
     }, [initialValues]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        async function loadRealOptions() {
+            try {
+                const [branchesResponse, programsResponse, coachesResponse] = await Promise.all([
+                    getBranchesList(),
+                    getProgramsList(),
+                    getJson<any>(ENDPOINTS.admin.coaches.list),
+                ]);
+
+                if (!isMounted) return;
+
+                setRealBranchOptions(
+                    branchesResponse.branches.map((branch) => ({
+                        value: branch.id,
+                        label: branch.name,
+                    })),
+                );
+
+                setRealProgramOptions(
+                    programsResponse.programs.map((program) => ({
+                        value: program.id,
+                        label: program.name,
+                    })),
+                );
+
+                const coaches = coachesResponse.items ?? coachesResponse.data ?? coachesResponse ?? [];
+
+                setRealCoachOptions(
+                    coaches.map((coach: any) => {
+                        const firstName = coach.user?.firstName ?? '';
+                        const lastName = coach.user?.lastName ?? '';
+                        const fullName = `${firstName} ${lastName}`.trim();
+
+                        return {
+                            value: coach.id,
+                            label: fullName || coach.coachCode || 'Unnamed coach',
+                        };
+                    }),
+                );
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        void loadRealOptions();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     const updateValue = <K extends keyof StudentFormValues>(
         key: K,
@@ -394,9 +457,9 @@ export default function StudentForm({
                                 value: "",
                                 label: t("studentForm.placeholders.selectProgram"),
                             },
-                            ...programOptions.map((option) => ({
+                            ...(realProgramOptions.length ? realProgramOptions : programOptions).map((option) => ({
                                 value: option.value,
-                                label: t(option.labelKey),
+                                label: option.label ?? (option.labelKey ? option.labelKey ? t(option.labelKey) : option.value : option.value),
                             })),
                         ]}
                         required
@@ -411,9 +474,9 @@ export default function StudentForm({
                                 value: "",
                                 label: t("studentForm.placeholders.selectBranch"),
                             },
-                            ...branchOptions.map((option) => ({
+                            ...(realBranchOptions.length ? realBranchOptions : branchOptions).map((option) => ({
                                 value: option.value,
-                                label: t(option.labelKey),
+                                label: option.label ?? (option.labelKey ? option.labelKey ? t(option.labelKey) : option.value : option.value),
                             })),
                         ]}
                         required
@@ -428,9 +491,9 @@ export default function StudentForm({
                                 value: "",
                                 label: t("studentForm.placeholders.selectCoach"),
                             },
-                            ...coachOptions.map((option) => ({
+                            ...(realCoachOptions.length ? realCoachOptions : coachOptions).map((option) => ({
                                 value: option.value,
-                                label: t(option.labelKey),
+                                label: option.label ?? (option.labelKey ? option.labelKey ? t(option.labelKey) : option.value : option.value),
                             })),
                         ]}
                     />
@@ -477,7 +540,7 @@ export default function StudentForm({
                                             {isChecked && <CheckCircle2 className="h-3.5 w-3.5" />}
                                         </span>
 
-                                        {t(day.labelKey)}
+                                        {day.labelKey ? t(day.labelKey) : day.value}
                                     </button>
                                 );
                             })}

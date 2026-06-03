@@ -85,6 +85,7 @@ export interface CoachListItemDto {
 
   phone: string;
   email: string;
+  avatarUrl: string | null;
 
   sportSpecialty: CoachSportSpecialty;
   skillLevel: CoachSkillLevel;
@@ -173,6 +174,7 @@ export interface CreateCoachRequestDto {
 
   phone: string;
   email: string;
+  avatarUrl: string | null;
 
   sportSpecialty: CoachSportSpecialty;
   skillLevel: CoachSkillLevel;

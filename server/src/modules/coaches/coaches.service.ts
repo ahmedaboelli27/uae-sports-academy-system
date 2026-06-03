@@ -83,10 +83,32 @@ export async function createCoach(input: CreateInput) {
 }
 
 export async function updateCoach(id: string, input: UpdateInput) {
-  await getCoachById(id);
-  const { branchIds, programIds, ...data } = input;
+  const currentCoach = await getCoachById(id);
+  const { branchIds, programIds, fullName, phone, email, avatarUrl, ...data } = input as UpdateInput & {
+    fullName?: string;
+    phone?: string | null;
+    email?: string;
+    avatarUrl?: string | null;
+  };
 
   return prisma.$transaction(async (tx) => {
+    if (fullName !== undefined || phone !== undefined || email !== undefined || avatarUrl !== undefined) {
+      const nameParts = String(fullName ?? '').trim().split(/\s+/).filter(Boolean);
+      const firstName = nameParts.shift();
+      const lastName = nameParts.join(' ');
+
+      await tx.user.update({
+        where: { id: currentCoach.userId },
+        data: {
+          ...(firstName ? { firstName } : {}),
+          ...(lastName ? { lastName } : {}),
+          ...(phone !== undefined ? { phone: phone || null } : {}),
+          ...(email !== undefined ? { email: email.toLowerCase() } : {}),
+          ...(avatarUrl !== undefined ? { avatarUrl: avatarUrl || null } : {}),
+        },
+      });
+    }
+
     if (branchIds) {
       await tx.coachBranch.deleteMany({ where: { coachId: id } });
       if (branchIds.length) {
@@ -95,6 +117,7 @@ export async function updateCoach(id: string, input: UpdateInput) {
         });
       }
     }
+
     if (programIds) {
       await tx.coachProgram.deleteMany({ where: { coachId: id } });
       if (programIds.length) {
@@ -106,8 +129,39 @@ export async function updateCoach(id: string, input: UpdateInput) {
 
     return tx.coach.update({
       where: { id },
-      data,
-      include: { user: true, branchAssignments: true, programAssignments: true },
+      data: {
+        ...(data.coachCode !== undefined ? { coachCode: data.coachCode } : {}),
+        ...(data.status !== undefined ? { status: data.status } : {}),
+        ...(data.bio !== undefined ? { bio: data.bio ?? null } : {}),
+        ...(data.specialties !== undefined ? { specialties: data.specialties } : {}),
+        ...(data.licenseNumber !== undefined
+          ? { licenseNumber: data.licenseNumber ?? null }
+          : {}),
+        ...(data.nationality !== undefined ? { nationality: data.nationality ?? null } : {}),
+        ...(data.dateOfBirth !== undefined
+          ? { dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null }
+          : {}),
+        ...(data.availabilityStatus !== undefined ? { availabilityStatus: data.availabilityStatus ?? 'available' } : {}),
+        ...(data.gender !== undefined ? { gender: data.gender ?? 'male' } : {}),
+        ...(data.skillLevel !== undefined ? { skillLevel: data.skillLevel ?? 'mid_level' } : {}),
+        ...(data.employmentType !== undefined ? { employmentType: data.employmentType ?? 'full_time' } : {}),
+        ...(data.address !== undefined ? { address: data.address ?? null } : {}),
+        ...(data.emergencyContactName !== undefined ? { emergencyContactName: data.emergencyContactName ?? null } : {}),
+        ...(data.emergencyContactPhone !== undefined ? { emergencyContactPhone: data.emergencyContactPhone ?? null } : {}),
+        ...(data.languages !== undefined ? { languages: data.languages ?? [] } : {}),
+        ...(data.notes !== undefined ? { notes: data.notes ?? null } : {}),
+        ...(data.dateOfBirth !== undefined
+          ? { dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null }
+          : {}),
+        ...(data.experienceYears !== undefined
+          ? { experienceYears: data.experienceYears ?? 0 }
+          : {}),
+      },
+      include: {
+        user: true,
+        branchAssignments: { include: { branch: true } },
+        programAssignments: { include: { program: true } },
+      },
     });
   });
 }

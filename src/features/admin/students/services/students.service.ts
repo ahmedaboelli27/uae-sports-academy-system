@@ -53,6 +53,18 @@ interface BackendStudent {
     name?: string;
     title?: string;
   } | null;
+  photoUrl?: string | null;
+  coachId?: string | null;
+  skillLevel?: string | null;
+  coach?: {
+    id: string;
+    coachCode?: string | null;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+    } | null;
+  } | null;
+
 }
 
 function calculateAge(dateOfBirth: string): number {
@@ -110,10 +122,12 @@ function toStudentListItem(student: BackendStudent): StudentListItemDto {
     branchId: student.branchId ?? '',
     branchName: student.branch?.name ?? student.branch?.branchName ?? 'No branch',
 
-    coachId: '',
-    coachName: 'Not assigned',
+    coachId: student.coachId ?? '',
+    coachName: student.coach?.user
+      ? `${student.coach.user.firstName ?? ''} ${student.coach.user.lastName ?? ''}`.trim() || student.coach.coachCode || 'Not assigned'
+      : 'Not assigned',
 
-    skillLevel: 'beginner',
+    skillLevel: (student.skillLevel ?? 'beginner') as StudentListItemDto['skillLevel'],
 
     status: normalizeStatus(student.status),
     paymentStatus: 'pending',
@@ -126,6 +140,8 @@ function toStudentListItem(student: BackendStudent): StudentListItemDto {
     lastAttendanceDate: null,
 
     medicalNotes: student.medicalNotes,
+
+    photoUrl: student.photoUrl ?? null,
 
     createdAt: student.createdAt,
     updatedAt: student.updatedAt,
@@ -224,6 +240,8 @@ function toBackendCreatePayload(payload: CreateStudentRequestDto) {
     parentId: payload.parentId,
     branchId: payload.branchId,
     programId: payload.programId,
+    coachId: payload.coachId ?? null,
+    skillLevel: payload.skillLevel ?? 'beginner',
     dateOfBirth: payload.dateOfBirth,
     gender: payload.gender.toUpperCase(),
     status: 'ACTIVE',
@@ -237,8 +255,13 @@ function toBackendUpdatePayload(payload: UpdateStudentRequestDto) {
   return {
     ...namePayload,
     ...(payload.parentId !== undefined ? { parentId: payload.parentId } : {}),
+    ...(payload.parentName !== undefined ? { parentName: payload.parentName } : {}),
+    ...(payload.parentPhone !== undefined ? { parentPhone: payload.parentPhone } : {}),
+    ...(payload.parentEmail !== undefined ? { parentEmail: payload.parentEmail } : {}),
     ...(payload.branchId !== undefined ? { branchId: payload.branchId } : {}),
     ...(payload.programId !== undefined ? { programId: payload.programId } : {}),
+    ...(payload.coachId !== undefined ? { coachId: payload.coachId || null } : {}),
+    ...(payload.skillLevel !== undefined ? { skillLevel: payload.skillLevel } : {}),
     ...(payload.dateOfBirth !== undefined ? { dateOfBirth: payload.dateOfBirth } : {}),
     ...(payload.gender !== undefined ? { gender: payload.gender.toUpperCase() } : {}),
     ...(payload.status !== undefined ? { status: payload.status.toUpperCase() } : {}),

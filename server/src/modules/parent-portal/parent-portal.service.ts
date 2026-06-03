@@ -157,6 +157,64 @@ export class ParentPortalService {
         };
     }
 
+    async updateChild(user: AuthenticatedUser, childId: string, input: {
+        firstName?: string;
+        lastName?: string;
+        dateOfBirth?: string;
+        gender?: 'MALE' | 'FEMALE';
+        photoUrl?: string | null;
+        medicalNotes?: string | null;
+    }) {
+        const parent = await this.getParentForUser(user);
+
+        const child = await this.prisma.student.findFirst({
+            where: {
+                id: childId,
+                parentId: parent.id,
+                deletedAt: null,
+            },
+        });
+
+        if (!child) {
+            throw new NotFoundException('Child not found');
+        }
+
+        const updated = await this.prisma.student.update({
+            where: { id: child.id },
+            data: {
+                ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
+                ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
+                ...(input.dateOfBirth !== undefined ? { dateOfBirth: new Date(input.dateOfBirth) } : {}),
+                ...(input.gender !== undefined ? { gender: input.gender } : {}),
+                ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl } : {}),
+                ...(input.medicalNotes !== undefined ? { medicalNotes: input.medicalNotes } : {}),
+            },
+            include: {
+                parent: { include: { user: true } },
+                program: true,
+                branch: true,
+                subscriptions: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 5,
+                },
+                invoices: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 10,
+                    include: { payments: true },
+                },
+                payments: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 10,
+                },
+            },
+        });
+
+        return {
+            parent,
+            child: updated,
+        };
+    }
+
     async removeChild(user: AuthenticatedUser, childId: string) {
         const parent = await this.getParentForUser(user);
 

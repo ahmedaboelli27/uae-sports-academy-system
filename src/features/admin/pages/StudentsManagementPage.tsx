@@ -759,8 +759,16 @@ function TableCell({ children }: { children: ReactNode }) {
 function StudentIdentity({ student }: { student: StudentListItemDto }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-blue text-white dark:bg-brand-yellow dark:text-brand-blue">
-        <UserRound className="h-6 w-6" />
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-brand-blue text-white dark:bg-brand-yellow dark:text-brand-blue">
+        {student.photoUrl ? (
+          <img
+            src={student.photoUrl}
+            alt={student.fullName}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <UserRound className="h-6 w-6" />
+        )}
       </div>
 
       <div>
@@ -979,8 +987,16 @@ function StudentDetailsPanel({
   return (
     <aside className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-sm">
       <div className="bg-gradient-to-br from-brand-blue via-brand-blue-dark to-brand-dark p-6 text-white">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-yellow text-brand-blue">
-          <UserRound className="h-7 w-7" />
+        <div className="mb-4 flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-brand-yellow text-brand-blue">
+          {student.photoUrl ? (
+            <img
+              src={student.photoUrl}
+              alt={student.fullName}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <UserRound className="h-7 w-7" />
+          )}
         </div>
 
         <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-yellow">

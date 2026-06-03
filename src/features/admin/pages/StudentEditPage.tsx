@@ -18,6 +18,18 @@ import type {
   StudentDetailsDto,
 } from "@/features/admin/students/types/students.dto";
 
+function toDateInputValue(value?: string | null) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value.slice(0, 10);
+  }
+
+  return date.toISOString().slice(0, 10);
+}
+
 export default function StudentEditPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -200,7 +212,7 @@ export default function StudentEditPage() {
           submitLabel={t("editStudentPage.submitLabel")}
           initialValues={{
             fullName: student.fullName,
-            dateOfBirth: student.dateOfBirth,
+            dateOfBirth: toDateInputValue(student.dateOfBirth),
             gender: student.gender,
             skillLevel: student.skillLevel,
 

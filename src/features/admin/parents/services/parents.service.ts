@@ -1,3 +1,6 @@
+import { ENDPOINTS } from '@/services/api/endpoints';
+import { deleteJson, getJson, patchJson, postJson } from '@/services/api/http';
+
 import type {
   CreateParentRequestDto,
   DeleteParentResponseDto,
@@ -8,347 +11,195 @@ import type {
   ParentsListResponseDto,
   ParentsSummaryDto,
   UpdateParentRequestDto,
-} from "../types/parents.dto";
+} from '../types/parents.dto';
 
-function mockDelay(ms = 350): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
+interface BackendListResponse<T> {
+  items?: T[];
+  data?: T[];
+  meta?: unknown;
 }
 
-const cities: FilterOptionDto[] = [
-  { value: "Dubai", label: "Dubai" },
-  { value: "Abu Dhabi", label: "Abu Dhabi" },
-  { value: "Sharjah", label: "Sharjah" },
-  { value: "Ajman", label: "Ajman" },
-];
+interface BackendParent {
+  id: string;
+  parentCode: string;
+  status: string;
+  emergencyContact: string | null;
+  address: string | null;
+  city: string | null;
+  emirate: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    phone?: string | null;
+  } | null;
+  students?: Array<{
+    id: string;
+    studentCode: string;
+    firstName?: string;
+    lastName?: string;
+    dateOfBirth?: string;
+    status?: string;
+    branch?: {
+      name?: string;
+      branchName?: string;
+    } | null;
+    program?: {
+      name?: string;
+      title?: string;
+    } | null;
+  }>;
+}
 
-let parentsMockData: ParentDetailsDto[] = [
-  {
-    id: "parent-001",
-    fullName: "Khaled Hassan",
-    phone: "+971 50 123 4567",
-    email: "khaled@example.com",
-    city: "Dubai",
+function extractItems<T>(response: BackendListResponse<T> | T[]) {
+  if (Array.isArray(response)) return response;
+  return response.items ?? response.data ?? [];
+}
 
-    status: "active",
-    paymentStatus: "paid",
-    preferredContactMethod: "whatsapp",
+function unwrap<T>(response: T | { success?: boolean; data?: T }) {
+  if (
+    typeof response === 'object' &&
+    response !== null &&
+    'data' in response &&
+    response.data !== undefined
+  ) {
+    return response.data;
+  }
 
-    childrenCount: 1,
-    activeSubscriptionsCount: 1,
-    pendingPaymentsCount: 0,
-    overduePaymentsCount: 0,
+  return response as T;
+}
 
-    totalPaidAmount: 1250,
-    totalOutstandingAmount: 0,
-    currency: "AED",
+function getFullName(firstName?: string, lastName?: string) {
+  return `${firstName ?? ''} ${lastName ?? ''}`.trim();
+}
 
-    lastContactDate: "2026-05-23",
-    createdAt: "2026-05-01T08:00:00.000Z",
-    updatedAt: "2026-05-23T08:00:00.000Z",
+function calculateAge(dateOfBirth?: string) {
+  if (!dateOfBirth) return 0;
 
-    address: "Dubai, Nad Al Sheba",
-    notes: "Prefers WhatsApp communication after 5 PM.",
-    emergencyContactName: "Khaled Hassan",
-    emergencyContactPhone: "+971 50 123 4567",
+  const birthDate = new Date(dateOfBirth);
+  const today = new Date();
 
-    children: [
-      {
-        id: "student-001",
-        studentCode: "ASP-1001",
-        fullName: "Omar Khaled",
-        age: 10,
-        programName: "Football Academy",
-        branchName: "Dubai Branch",
-        subscriptionStatus: "active",
-        paymentStatus: "paid",
-      },
-    ],
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDifference = today.getMonth() - birthDate.getMonth();
 
-    recentPayments: [
-      {
-        id: "pay-001",
-        invoiceNumber: "INV-1001",
-        studentId: "student-001",
-        studentName: "Omar Khaled",
-        amount: 1250,
-        currency: "AED",
-        status: "paid",
-        dueDate: "2026-05-01",
-        paidAt: "2026-05-01T12:00:00.000Z",
-      },
-    ],
+  if (
+    monthDifference < 0 ||
+    (monthDifference === 0 && today.getDate() < birthDate.getDate())
+  ) {
+    age -= 1;
+  }
 
-    communicationHistory: [
-      {
-        id: "comm-001",
-        type: "whatsapp",
-        title: "Welcome message sent",
-        description: "Parent received registration confirmation and schedule details.",
-        date: "2026-05-01",
-        handledBy: "Admin Demo",
-      },
-    ],
-  },
-  {
-    id: "parent-002",
-    fullName: "Ali Mohamed",
-    phone: "+971 55 222 3344",
-    email: "ali@example.com",
-    city: "Abu Dhabi",
+  return Number.isFinite(age) ? age : 0;
+}
 
-    status: "active",
-    paymentStatus: "pending",
-    preferredContactMethod: "phone",
+function normalizeStatus(status: string): ParentListItemDto['status'] {
+  const value = status.toLowerCase();
 
-    childrenCount: 1,
-    activeSubscriptionsCount: 1,
-    pendingPaymentsCount: 1,
-    overduePaymentsCount: 0,
+  if (value === 'inactive') return 'inactive';
+  if (value === 'blocked' || value === 'suspended') return 'blocked';
+  if (value === 'archived') return 'archived';
 
-    totalPaidAmount: 0,
-    totalOutstandingAmount: 950,
-    currency: "AED",
+  return 'active';
+}
 
-    lastContactDate: "2026-05-22",
-    createdAt: "2026-04-01T08:00:00.000Z",
-    updatedAt: "2026-05-22T08:00:00.000Z",
+function toParentDetails(parent: BackendParent): ParentDetailsDto {
+  const fullName =
+    getFullName(parent.user?.firstName, parent.user?.lastName) ||
+    parent.parentCode ||
+    'Unknown Parent';
 
-    address: "Abu Dhabi, Khalifa City",
-    notes: "Needs follow-up for pending swimming subscription payment.",
-    emergencyContactName: "Ali Mohamed",
-    emergencyContactPhone: "+971 55 222 3344",
+  const children = parent.students ?? [];
+  const activeChildren = children.filter(
+    (child) => String(child.status ?? '').toLowerCase() === 'active',
+  );
 
-    children: [
-      {
-        id: "student-002",
-        studentCode: "ASP-1002",
-        fullName: "Mariam Ali",
-        age: 8,
-        programName: "Swimming Program",
-        branchName: "Abu Dhabi Branch",
-        subscriptionStatus: "expiring_soon",
-        paymentStatus: "pending",
-      },
-    ],
-
-    recentPayments: [
-      {
-        id: "pay-002",
-        invoiceNumber: "INV-1002",
-        studentId: "student-002",
-        studentName: "Mariam Ali",
-        amount: 950,
-        currency: "AED",
-        status: "pending",
-        dueDate: "2026-05-28",
-        paidAt: null,
-      },
-    ],
-
-    communicationHistory: [
-      {
-        id: "comm-002",
-        type: "call",
-        title: "Payment follow-up call",
-        description: "Parent asked to receive payment link again by WhatsApp.",
-        date: "2026-05-22",
-        handledBy: "Accountant Demo",
-      },
-    ],
-  },
-  {
-    id: "parent-003",
-    fullName: "James Smith",
-    phone: "+971 52 778 9000",
-    email: "james@example.com",
-    city: "Sharjah",
-
-    status: "active",
-    paymentStatus: "overdue",
-    preferredContactMethod: "email",
-
-    childrenCount: 1,
-    activeSubscriptionsCount: 0,
-    pendingPaymentsCount: 0,
-    overduePaymentsCount: 1,
-
-    totalPaidAmount: 0,
-    totalOutstandingAmount: 1100,
-    currency: "AED",
-
-    lastContactDate: "2026-05-18",
-    createdAt: "2026-02-01T08:00:00.000Z",
-    updatedAt: "2026-05-18T08:00:00.000Z",
-
-    address: "Sharjah, University City",
-    notes: "Subscription expired. Requires renewal and overdue payment follow-up.",
-    emergencyContactName: "James Smith",
-    emergencyContactPhone: "+971 52 778 9000",
-
-    children: [
-      {
-        id: "student-003",
-        studentCode: "ASP-1003",
-        fullName: "Noah Smith",
-        age: 12,
-        programName: "Basketball Training",
-        branchName: "Sharjah Branch",
-        subscriptionStatus: "expired",
-        paymentStatus: "overdue",
-      },
-    ],
-
-    recentPayments: [
-      {
-        id: "pay-003",
-        invoiceNumber: "INV-1003",
-        studentId: "student-003",
-        studentName: "Noah Smith",
-        amount: 1100,
-        currency: "AED",
-        status: "overdue",
-        dueDate: "2026-05-01",
-        paidAt: null,
-      },
-    ],
-
-    communicationHistory: [
-      {
-        id: "comm-003",
-        type: "email",
-        title: "Overdue payment reminder",
-        description: "Email reminder sent for overdue basketball subscription invoice.",
-        date: "2026-05-18",
-        handledBy: "Accountant Demo",
-      },
-    ],
-  },
-  {
-    id: "parent-004",
-    fullName: "Hassan Nabil",
-    phone: "+971 56 111 2233",
-    email: "hassan@example.com",
-    city: "Dubai",
-
-    status: "inactive",
-    paymentStatus: "mixed",
-    preferredContactMethod: "whatsapp",
-
-    childrenCount: 2,
-    activeSubscriptionsCount: 1,
-    pendingPaymentsCount: 1,
-    overduePaymentsCount: 0,
-
-    totalPaidAmount: 800,
-    totalOutstandingAmount: 650,
-    currency: "AED",
-
-    lastContactDate: "2026-05-20",
-    createdAt: "2026-05-15T08:00:00.000Z",
-    updatedAt: "2026-05-20T08:00:00.000Z",
-
-    address: "Dubai, Mirdif",
-    notes: "Has two children registered. One subscription not started yet.",
-    emergencyContactName: "Hassan Nabil",
-    emergencyContactPhone: "+971 56 111 2233",
-
-    children: [
-      {
-        id: "student-004",
-        studentCode: "ASP-1004",
-        fullName: "Layla Hassan",
-        age: 7,
-        programName: "Multi-Sport Program",
-        branchName: "Dubai Branch",
-        subscriptionStatus: "not_started",
-        paymentStatus: "refunded",
-      },
-      {
-        id: "student-005",
-        studentCode: "ASP-1005",
-        fullName: "Yousef Hassan",
-        age: 11,
-        programName: "Football Academy",
-        branchName: "Dubai Branch",
-        subscriptionStatus: "active",
-        paymentStatus: "pending",
-      },
-    ],
-
-    recentPayments: [
-      {
-        id: "pay-004",
-        invoiceNumber: "INV-1004",
-        studentId: "student-004",
-        studentName: "Layla Hassan",
-        amount: 800,
-        currency: "AED",
-        status: "refunded",
-        dueDate: "2026-06-01",
-        paidAt: null,
-      },
-      {
-        id: "pay-005",
-        invoiceNumber: "INV-1005",
-        studentId: "student-005",
-        studentName: "Yousef Hassan",
-        amount: 650,
-        currency: "AED",
-        status: "pending",
-        dueDate: "2026-06-10",
-        paidAt: null,
-      },
-    ],
-
-    communicationHistory: [
-      {
-        id: "comm-004",
-        type: "whatsapp",
-        title: "Schedule confirmation",
-        description: "Parent confirmed preferred training days for both children.",
-        date: "2026-05-20",
-        handledBy: "Admin Demo",
-      },
-    ],
-  },
-];
-
-function toListItem(parent: ParentDetailsDto): ParentListItemDto {
   return {
     id: parent.id,
 
-    fullName: parent.fullName,
-    phone: parent.phone,
-    email: parent.email,
-    city: parent.city,
+    fullName,
+    phone: parent.user?.phone ?? '',
+    email: parent.user?.email ?? '',
+    city: parent.city ?? parent.emirate ?? '',
 
-    status: parent.status,
-    paymentStatus: parent.paymentStatus,
-    preferredContactMethod: parent.preferredContactMethod,
+    status: normalizeStatus(parent.status),
+    paymentStatus: 'paid',
+    preferredContactMethod: 'whatsapp',
 
-    childrenCount: parent.childrenCount,
-    activeSubscriptionsCount: parent.activeSubscriptionsCount,
-    pendingPaymentsCount: parent.pendingPaymentsCount,
-    overduePaymentsCount: parent.overduePaymentsCount,
+    childrenCount: children.length,
+    activeSubscriptionsCount: activeChildren.length,
+    pendingPaymentsCount: 0,
+    overduePaymentsCount: 0,
 
-    totalPaidAmount: parent.totalPaidAmount,
-    totalOutstandingAmount: parent.totalOutstandingAmount,
-    currency: parent.currency,
+    totalPaidAmount: 0,
+    totalOutstandingAmount: 0,
+    currency: 'AED',
 
-    lastContactDate: parent.lastContactDate,
+    lastContactDate: null,
     createdAt: parent.createdAt,
     updatedAt: parent.updatedAt,
+
+    address: parent.address,
+    notes: null,
+
+    emergencyContactName: parent.emergencyContact,
+    emergencyContactPhone: parent.emergencyContact,
+
+    children: children.map((child) => ({
+      id: child.id,
+      studentCode: child.studentCode,
+      fullName:
+        getFullName(child.firstName, child.lastName) || child.studentCode,
+      age: calculateAge(child.dateOfBirth),
+      programName:
+        child.program?.name ?? child.program?.title ?? 'No program assigned',
+      branchName:
+        child.branch?.name ?? child.branch?.branchName ?? 'No branch assigned',
+      subscriptionStatus: 'not_started',
+      paymentStatus: 'pending',
+    })),
+
+    recentPayments: [],
+    communicationHistory: [],
   };
 }
 
-function getParentsSummary(parents: ParentDetailsDto[]): ParentsSummaryDto {
+function toListItem(parent: BackendParent): ParentListItemDto {
+  const details = toParentDetails(parent);
+
+  return {
+    id: details.id,
+    fullName: details.fullName,
+    phone: details.phone,
+    email: details.email,
+    city: details.city,
+
+    status: details.status,
+    paymentStatus: details.paymentStatus,
+    preferredContactMethod: details.preferredContactMethod,
+
+    childrenCount: details.childrenCount,
+    activeSubscriptionsCount: details.activeSubscriptionsCount,
+    pendingPaymentsCount: details.pendingPaymentsCount,
+    overduePaymentsCount: details.overduePaymentsCount,
+
+    totalPaidAmount: details.totalPaidAmount,
+    totalOutstandingAmount: details.totalOutstandingAmount,
+    currency: details.currency,
+
+    lastContactDate: details.lastContactDate,
+    createdAt: details.createdAt,
+    updatedAt: details.updatedAt,
+  };
+}
+
+function getParentsSummary(parents: ParentListItemDto[]): ParentsSummaryDto {
   return {
     totalParents: parents.length,
-    activeParents: parents.filter((parent) => parent.status === "active").length,
-    inactiveParents: parents.filter((parent) => parent.status === "inactive")
-      .length,
+    activeParents: parents.filter((parent) => parent.status === 'active').length,
+    inactiveParents: parents.filter((parent) => parent.status === 'inactive').length,
     parentsWithPendingPayments: parents.filter(
       (parent) => parent.pendingPaymentsCount > 0,
     ).length,
@@ -362,72 +213,95 @@ function getParentsSummary(parents: ParentDetailsDto[]): ParentsSummaryDto {
       (total, parent) => total + parent.totalOutstandingAmount,
       0,
     ),
-    currency: "AED",
+    currency: 'AED',
   };
 }
 
-function filterParents(
-  parents: ParentDetailsDto[],
-  filters?: ParentsFiltersDto,
-): ParentDetailsDto[] {
-  if (!filters) return parents;
+function getCityOptions(parents: ParentListItemDto[]): FilterOptionDto[] {
+  const cities = new Map<string, string>();
 
-  return parents.filter((parent) => {
-    const searchValue = filters.search?.trim().toLowerCase();
-
-    const matchesSearch =
-      !searchValue ||
-      parent.fullName.toLowerCase().includes(searchValue) ||
-      parent.phone.toLowerCase().includes(searchValue) ||
-      parent.email.toLowerCase().includes(searchValue) ||
-      parent.children.some((child) =>
-        child.fullName.toLowerCase().includes(searchValue),
-      );
-
-    const matchesCity =
-      !filters.city || filters.city === "all" || parent.city === filters.city;
-
-    const matchesStatus =
-      !filters.status ||
-      filters.status === "all" ||
-      parent.status === filters.status;
-
-    const matchesPaymentStatus =
-      !filters.paymentStatus ||
-      filters.paymentStatus === "all" ||
-      parent.paymentStatus === filters.paymentStatus;
-
-    const matchesContactMethod =
-      !filters.preferredContactMethod ||
-      filters.preferredContactMethod === "all" ||
-      parent.preferredContactMethod === filters.preferredContactMethod;
-
-    return (
-      matchesSearch &&
-      matchesCity &&
-      matchesStatus &&
-      matchesPaymentStatus &&
-      matchesContactMethod
-    );
+  parents.forEach((parent) => {
+    if (parent.city) {
+      cities.set(parent.city, parent.city);
+    }
   });
+
+  return Array.from(cities.entries()).map(([value, label]) => ({
+    value,
+    label,
+  }));
 }
 
-function createId(prefix: string): string {
-  return `${prefix}-${Date.now()}`;
+function buildQuery(filters?: ParentsFiltersDto) {
+  const params = new URLSearchParams();
+
+  if (filters?.search) params.set('search', filters.search);
+
+  if (filters?.status && filters.status !== 'all') {
+    params.set('status', filters.status.toUpperCase());
+  }
+
+  const query = params.toString();
+
+  return query ? `?${query}` : '';
+}
+
+function toBackendCreatePayload(payload: CreateParentRequestDto) {
+  return {
+    fullName: payload.fullName,
+    email: payload.email,
+    phone: payload.phone,
+    city: payload.city,
+    emirate: payload.city,
+    status: (payload.status ?? 'active').toUpperCase(),
+    preferredContactMethod: payload.preferredContactMethod,
+    address: payload.address ?? null,
+    notes: payload.notes ?? null,
+    emergencyContactName: payload.emergencyContactName ?? null,
+    emergencyContactPhone: payload.emergencyContactPhone ?? null,
+  };
+}
+
+function toBackendUpdatePayload(payload: UpdateParentRequestDto) {
+  return {
+    ...(payload.fullName !== undefined ? { fullName: payload.fullName } : {}),
+    ...(payload.email !== undefined ? { email: payload.email } : {}),
+    ...(payload.phone !== undefined ? { phone: payload.phone } : {}),
+    ...(payload.city !== undefined
+      ? { city: payload.city, emirate: payload.city }
+      : {}),
+    ...(payload.status !== undefined
+      ? { status: payload.status.toUpperCase() }
+      : {}),
+    ...(payload.preferredContactMethod !== undefined
+      ? { preferredContactMethod: payload.preferredContactMethod }
+      : {}),
+    ...(payload.address !== undefined ? { address: payload.address } : {}),
+    ...(payload.notes !== undefined ? { notes: payload.notes } : {}),
+    ...(payload.emergencyContactName !== undefined
+      ? { emergencyContactName: payload.emergencyContactName }
+      : {}),
+    ...(payload.emergencyContactPhone !== undefined
+      ? { emergencyContactPhone: payload.emergencyContactPhone }
+      : {}),
+  };
 }
 
 export async function getParentsList(
   filters?: ParentsFiltersDto,
 ): Promise<ParentsListResponseDto> {
-  await mockDelay();
+  const response = await getJson<BackendListResponse<BackendParent> | BackendParent[]>(
+    `${ENDPOINTS.admin.parents.list}${buildQuery(filters)}`,
+  );
 
-  const filteredParents = filterParents(parentsMockData, filters);
+  const backendParents = extractItems(response);
+  const parents = backendParents.map(toListItem);
 
   return {
-    summary: getParentsSummary(parentsMockData),
-    parents: filteredParents.map(toListItem),
+    summary: getParentsSummary(parents),
+    parents,
     filters: {
-      cities,
+      cities: getCityOptions(parents),
     },
   };
 }
@@ -435,118 +309,42 @@ export async function getParentsList(
 export async function getParentById(
   parentId: string,
 ): Promise<ParentDetailsDto | null> {
-  await mockDelay();
+  const response = await getJson<BackendParent | { data: BackendParent }>(
+    ENDPOINTS.admin.parents.detail(parentId),
+  );
 
-  return parentsMockData.find((parent) => parent.id === parentId) ?? null;
+  const parent = unwrap(response);
+
+  return parent ? toParentDetails(parent) : null;
 }
 
 export async function createParent(
   payload: CreateParentRequestDto,
 ): Promise<ParentDetailsDto> {
-  await mockDelay();
+  const response = await postJson<
+    BackendParent | { data: BackendParent },
+    ReturnType<typeof toBackendCreatePayload>
+  >(ENDPOINTS.admin.parents.list, toBackendCreatePayload(payload));
 
-  const now = new Date().toISOString();
-
-  const newParent: ParentDetailsDto = {
-    id: createId("parent"),
-
-    fullName: payload.fullName,
-    phone: payload.phone,
-    email: payload.email,
-    city: payload.city,
-
-    status: payload.status ?? "active",
-    paymentStatus: "paid",
-    preferredContactMethod: payload.preferredContactMethod,
-
-    childrenCount: 0,
-    activeSubscriptionsCount: 0,
-    pendingPaymentsCount: 0,
-    overduePaymentsCount: 0,
-
-    totalPaidAmount: 0,
-    totalOutstandingAmount: 0,
-    currency: "AED",
-
-    lastContactDate: null,
-    createdAt: now,
-    updatedAt: now,
-
-    address: payload.address ?? null,
-    notes: payload.notes ?? null,
-
-    emergencyContactName: payload.emergencyContactName ?? null,
-    emergencyContactPhone: payload.emergencyContactPhone ?? null,
-
-    children: [],
-    recentPayments: [],
-    communicationHistory: [],
-  };
-
-  parentsMockData = [newParent, ...parentsMockData];
-
-  return newParent;
+  return toParentDetails(unwrap(response));
 }
 
 export async function updateParent(
   parentId: string,
   payload: UpdateParentRequestDto,
 ): Promise<ParentDetailsDto | null> {
-  await mockDelay();
+  const response = await patchJson<
+    BackendParent | { data: BackendParent },
+    ReturnType<typeof toBackendUpdatePayload>
+  >(ENDPOINTS.admin.parents.detail(parentId), toBackendUpdatePayload(payload));
 
-  const parentIndex = parentsMockData.findIndex(
-    (parent) => parent.id === parentId,
-  );
-
-  if (parentIndex === -1) {
-    return null;
-  }
-
-  const currentParent = parentsMockData[parentIndex];
-  const now = new Date().toISOString();
-
-  const updatedParent: ParentDetailsDto = {
-    ...currentParent,
-
-    fullName: payload.fullName ?? currentParent.fullName,
-    phone: payload.phone ?? currentParent.phone,
-    email: payload.email ?? currentParent.email,
-    city: payload.city ?? currentParent.city,
-
-    status: payload.status ?? currentParent.status,
-    paymentStatus: payload.paymentStatus ?? currentParent.paymentStatus,
-    preferredContactMethod:
-      payload.preferredContactMethod ?? currentParent.preferredContactMethod,
-
-    address: payload.address ?? currentParent.address,
-    notes: payload.notes ?? currentParent.notes,
-
-    emergencyContactName:
-      payload.emergencyContactName ?? currentParent.emergencyContactName,
-    emergencyContactPhone:
-      payload.emergencyContactPhone ?? currentParent.emergencyContactPhone,
-
-    updatedAt: now,
-  };
-
-  parentsMockData = parentsMockData.map((parent) =>
-    parent.id === parentId ? updatedParent : parent,
-  );
-
-  return updatedParent;
+  return toParentDetails(unwrap(response));
 }
 
 export async function deleteParent(
   parentId: string,
 ): Promise<DeleteParentResponseDto> {
-  await mockDelay();
-
-  const exists = parentsMockData.some((parent) => parent.id === parentId);
-
-  parentsMockData = parentsMockData.filter((parent) => parent.id !== parentId);
-
-  return {
-    id: parentId,
-    deleted: exists,
-  };
+  return deleteJson<DeleteParentResponseDto>(
+    ENDPOINTS.admin.parents.detail(parentId),
+  );
 }

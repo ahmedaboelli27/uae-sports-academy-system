@@ -44,6 +44,8 @@ export interface StudentListItemDto {
 
   medicalNotes: string | null;
 
+  photoUrl: string | null;
+
   createdAt: string;
   updatedAt: string;
 }

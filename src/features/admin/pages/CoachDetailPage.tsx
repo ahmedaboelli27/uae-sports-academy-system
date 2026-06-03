@@ -161,8 +161,16 @@ export default function CoachDetailsPage() {
         <div className="bg-gradient-to-br from-brand-blue via-brand-blue-dark to-brand-dark p-6 text-white sm:p-8">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-[2rem] bg-brand-yellow text-brand-blue shadow-brand-yellow">
-                <UserRound className="h-12 w-12" />
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[2rem] bg-brand-yellow text-brand-blue shadow-brand-yellow">
+                {coach.avatarUrl ? (
+                  <img
+                    src={coach.avatarUrl}
+                    alt={coach.fullName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <UserRound className="h-12 w-12" />
+                )}
               </div>
 
               <div>

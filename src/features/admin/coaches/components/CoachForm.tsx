@@ -13,6 +13,8 @@ import {
 import { FormEvent, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { getBranchesList } from "@/features/admin/branches/services/branches.service";
+
 import type {
     CoachAvailabilityStatus,
     CoachEmploymentType,
@@ -27,6 +29,7 @@ type CoachFormMode = "create" | "edit";
 
 interface CoachFormValues {
     fullName: string;
+    avatarUrl: string;
     gender: CoachGender;
 
     phone: string;
@@ -67,11 +70,13 @@ interface CoachFormProps {
 
 interface SelectOption {
     value: string;
-    labelKey: string;
+    labelKey?: string;
+    label?: string;
 }
 
 const defaultFormValues: CoachFormValues = {
     fullName: "",
+    avatarUrl: "",
     gender: "male",
 
     phone: "",
@@ -155,9 +160,38 @@ export default function CoachForm({
         buildInitialValues(initialValues),
     );
 
+    const [realBranchOptions, setRealBranchOptions] = useState<SelectOption[]>([]);
+
     useEffect(() => {
         setValues(buildInitialValues(initialValues));
     }, [initialValues]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        async function loadBranches() {
+            try {
+                const response = await getBranchesList();
+
+                if (!isMounted) return;
+
+                setRealBranchOptions(
+                    response.branches.map((branch) => ({
+                        value: branch.id,
+                        label: branch.name,
+                    })),
+                );
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        void loadBranches();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     const updateValue = <K extends keyof CoachFormValues>(
         key: K,
@@ -169,11 +203,24 @@ export default function CoachForm({
         }));
     };
 
+    const handlePhotoChange = (file?: File | null) => {
+        if (!file) return;
+
+        const reader = new FileReader();
+
+        reader.onload = () => {
+            updateValue("avatarUrl", String(reader.result ?? ""));
+        };
+
+        reader.readAsDataURL(file);
+    };
+
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
         const payload: CreateCoachRequestDto = {
             fullName: values.fullName.trim(),
+            avatarUrl: values.avatarUrl || null,
             gender: values.gender,
 
             phone: values.phone.trim(),
@@ -234,6 +281,42 @@ export default function CoachForm({
                 title={t("coachForm.sections.personal.title")}
                 description={t("coachForm.sections.personal.description")}
             >
+                <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
+                    <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-[2rem] bg-brand-blue text-white dark:bg-brand-yellow dark:text-brand-blue">
+                        {values.avatarUrl ? (
+                            <img
+                                src={values.avatarUrl}
+                                alt={values.fullName || "Coach"}
+                                className="h-full w-full object-cover"
+                            />
+                        ) : (
+                            <UserRound className="h-12 w-12" />
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-3">
+                        <label className="inline-flex cursor-pointer items-center justify-center rounded-full bg-brand-blue px-5 py-3 text-sm font-black text-white transition hover:bg-brand-blue-dark dark:bg-brand-yellow dark:text-brand-blue">
+                            Upload photo
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(event) => handlePhotoChange(event.target.files?.[0])}
+                                className="hidden"
+                            />
+                        </label>
+
+                        {values.avatarUrl ? (
+                            <button
+                                type="button"
+                                onClick={() => updateValue("avatarUrl", "")}
+                                className="rounded-full border border-border px-5 py-3 text-sm font-black"
+                            >
+                                Remove photo
+                            </button>
+                        ) : null}
+                    </div>
+                </div>
+
                 <div className="grid gap-5 md:grid-cols-2">
                     <FormInput
                         label={t("coachForm.fields.fullName")}
@@ -402,9 +485,9 @@ export default function CoachForm({
                                 value: "",
                                 label: t("coachForm.placeholders.selectBranch"),
                             },
-                            ...branchOptions.map((option) => ({
+                            ...(realBranchOptions.length ? realBranchOptions : branchOptions).map((option) => ({
                                 value: option.value,
-                                label: t(option.labelKey),
+                                label: option.label ?? (option.labelKey ? t(option.labelKey) : option.value),
                             })),
                         ]}
                         required
